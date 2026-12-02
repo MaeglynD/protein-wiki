@@ -28,6 +28,9 @@ Filters cover protein/DNA/RNA content, source organism and experiment. Sort by r
 - Drag to rotate, scroll or pinch to zoom; right-drag to pan.
 - Switch between ribbons, a Gaussian surface, atom spacefill and ball-and-stick bonds.
 - Click a residue for a nearby, edge-aware action card to focus it or isolate its chain. Scrolling or clicking outside dismisses it.
+- Open **Sequence** in the dock to browse a protein, DNA or RNA chain. The coloured strip maps the entire chain and marks the portion on screen. Drag the window or click elsewhere on the strip to move through the sequence.
+- Drag across the letters or Shift-click the endpoints to highlight the modeled residues in all assembly copies of the chosen chain. Arrow keys browse residues, Space selects, and Shift-arrow extends the range. The length and row numbers follow the deposited sequence, including dotted letters for positions without coordinates.
+- **Esc** resets the camera and clears selections, isolation and distances. An open sequence stays at its current position. Use the **Sequence** button to close it.
 - Open the separate bottom-right display control to isolate chains, ligands or ions, choose colours, measure atom distances, export an image or copy a view link with the structure, camera, representation and colour.
 - Fit / R returns to the complete structure. F hides search. / focuses search. Arrow keys move among results.
 - Use **Theme** in the structure controls, or press **T** to cycle Porcelain (default), Graphite, Slate, Juniper and Aubergine. Themes blend without a status popup, and your last choice persists locally. Scientific colour modes are unchanged.
@@ -49,16 +52,18 @@ Colours are illustrative. Surface mode is a smoothed Gaussian envelope, not an e
 - `src/coordinates.js`: validated coordinate caching, bounded retries, aborts, server backoff and an official alternate download source.
 - `src/molecule.js`: real Mol* renderer, assembly loading, lighting and component isolation.
 - `src/style.css`, `src/refinement.css` and `src/polish.css`: continuous scene, protected foreground UI and responsive layout.
-- `src/ui.js` and `src/motion.js`: anchored layers, custom choices, image loading and smooth motion.
+- `src/ui.js` and `src/motion.js` handle anchored layers, keyboard navigation and transitions.
+- `src/sequence-model.js` maps deposited sequences to assembly coordinates. `src/sequence-panel.js` links residue browsing and range selection to the stage.
+- `src/thumbnails.js` loads bundled previews, current RCSB images and PDBe fallbacks.
 - `src/themes.js` and `src/themes.css`: five complete palettes, interpolated colour transitions and keyboard theme cycling.
 - `public/structures/`: 44 bundled BinaryCIF structures.
-- `public/thumbs/`: previews rendered with the stage's lighting and palette.
+- `public/thumbs/` holds local previews of the curated structures.
 
 Unbundled coordinates first use RCSB BinaryCIF, then the official RCSB full-entry text CIF endpoint if necessary. Both retain assembly operators and use the same mmCIF parser. Recovery is bounded, cancels on navigation, respects visible Retry-After values, rejects error documents and caches only valid responses (48 MB budget).
 
 Public RCSB services are required for live search and unbundled structures. WebGL is required. Large assemblies can take longer to load. No login or personal data is needed by the application itself; hosting access is configured separately.
 
-PDB coordinates: CC0. Mol*: MIT. Remote assembly images: RCSB PDB. Font and software licences are in `public/licenses`; see `public/credits.txt`. `RESEARCH.md` records original catalogue sources, and `SEARCH-RESEARCH.md` documents verified archive queries. `VERIFICATION.md` records checks and limits. The development-only thumbnail studio and phone layout page are excluded from the production build.
+PDB coordinates are CC0 and Mol* uses the MIT licence. RCSB PDB and PDBe provide remote previews. Font and software licences are in `public/licenses` and `public/credits.txt`. `RESEARCH.md` records original catalogue sources, and `SEARCH-RESEARCH.md` documents verified archive queries. `VERIFICATION.md` records checks and limits. The development-only thumbnail studio and phone layout page are excluded from the production build.
 
 
 Coordinate recovery regression checks: `node tests/coordinate-recovery.mjs`. These use simulated server responses; the verification record also documents real browser fallback downloads.

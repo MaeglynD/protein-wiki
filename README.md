@@ -23,6 +23,7 @@
 - **Find a structure.** Search the experimental PDB by name, partial word, organism, ligand or PDB ID. Start with a curated collection of 44 varied structures.
 - **See its form.** Switch between ribbons, surfaces, atoms and bonds. Five themes keep the scene and controls coherent.
 - **Inspect its parts.** Focus residues, isolate chains and ligands, and measure atom-to-atom distances.
+- **Follow a sequence.** Choose a chain and drag across its letters to highlight that stretch on the molecule.
 - **Keep a view.** Export an image or share a link containing the structure, representation, colours and camera.
 
 ## Run locally
@@ -38,7 +39,7 @@ pnpm dev
 
 Open **http://127.0.0.1:5187**. No API key or database is required.
 
-`pnpm build` creates `dist/`. `pnpm test` checks download recovery, camera framing, catalogue assets and theme preferences. See [deployment](md/DEPLOYMENT.md) for Cloudflare setup.
+`pnpm build` creates `dist/`. `pnpm test` checks coordinate and thumbnail recovery, sequence mapping, camera framing, catalogue assets and theme preferences. See [deployment](md/DEPLOYMENT.md) for Cloudflare setup.
 
 ## Controls
 
@@ -46,8 +47,10 @@ Open **http://127.0.0.1:5187**. No API key or database is required.
 | :--- | :--- |
 | Rotate / zoom / pan | Drag / scroll or pinch / right-drag or two-finger drag |
 | Inspect a residue | Click or tap the structure |
+| Highlight a sequence range | Open Sequence, then drag or Shift-click the endpoints |
 | Search | `/` |
 | Fit the whole structure | `R` |
+| Reset the camera and clear selections and distances | `Esc` |
 | Hide or show the catalogue | `F` |
 | Change theme | `T`, or Theme in the structure controls |
 

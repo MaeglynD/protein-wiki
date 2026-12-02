@@ -44,5 +44,4 @@ export async function searchStructures(options){
  const result={items,total,next:expand?0:next,nextBroad:broad||expand,hasMore:more||expand,hint:broad?'Broader matches across PDB annotations':normalized.alias?'Searching for “'+normalized.query+'”':''};
  if(!signal?.aborted){pageCache.set(key,result);while(pageCache.size>40)pageCache.delete(pageCache.keys().next().value);}return result;
 }
-export function thumbnail(item){return item.remote?`https://cdn.rcsb.org/images/structures/${item.id.toLowerCase()}_assembly-${item.assembly||'1'}.jpeg`:`/thumbs/${item.id}.png`;}
 export {coordinates,forgetCoordinates} from './coordinates.js';

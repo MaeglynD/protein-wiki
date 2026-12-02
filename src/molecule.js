@@ -4,32 +4,21 @@ import { PluginConfig } from 'molstar/lib/mol-plugin/config.js';
 import { Color } from 'molstar/lib/mol-util/color/index.js';
 import { Structure, StructureElement, StructureProperties } from 'molstar/lib/mol-model/structure.js';
 import { Loci } from 'molstar/lib/mol-model/loci.js';
-import { lociLabel } from 'molstar/lib/mol-theme/label.js';
-import { stripTags } from 'molstar/lib/mol-util/string.js';
+import { SequenceModel, inspectLoci, residueName } from './sequence-model.js';
 import { MolScriptBuilder as MS } from 'molstar/lib/mol-script/language/builder.js';
 import { OrderedSet } from 'molstar/lib/mol-data/int.js';
-import { ParamDefinition as PD } from 'molstar/lib/mol-util/param-definition.js';
-import { SsaoParams } from 'molstar/lib/mol-canvas3d/passes/ssao.js';
-import { SmaaParams } from 'molstar/lib/mol-canvas3d/passes/smaa.js';
+import { ligandColor, polymerAppearance, sceneStyle } from './scene-style.js';
 import { changeCameraRotation, structureLayingTransform } from 'molstar/lib/mol-plugin-state/manager/focus-camera/orient-axes.js';
 import { Vec3 } from 'molstar/lib/mol-math/linear-algebra.js';
 import { Binding } from 'molstar/lib/mol-util/binding.js';
 import { DefaultTrackballBindings } from 'molstar/lib/mol-canvas3d/controls/trackball.js';
 import { ButtonsType } from 'molstar/lib/mol-util/input/input-observer.js';
-import { stageFrame,fitRadius } from './camera-frame.js';
+import { stageFrame, fitRadius, projectedBounds, projectedScale } from './camera-frame.js';
 
 export const pause=(ms)=>new Promise(r=>setTimeout(r,ms));
 import {reduced} from './motion.js';
-const residueNames={ALA:'Alanine',ARG:'Arginine',ASN:'Asparagine',ASP:'Aspartate',CYS:'Cysteine',GLN:'Glutamine',GLU:'Glutamate',GLY:'Glycine',HIS:'Histidine',ILE:'Isoleucine',LEU:'Leucine',LYS:'Lysine',MET:'Methionine',PHE:'Phenylalanine',PRO:'Proline',SER:'Serine',THR:'Threonine',TRP:'Tryptophan',TYR:'Tyrosine',VAL:'Valine',DA:'Adenine (DNA)',DT:'Thymine (DNA)',DG:'Guanine (DNA)',DC:'Cytosine (DNA)',A:'Adenine (RNA)',U:'Uracil (RNA)',G:'Guanine (RNA)',C:'Cytosine (RNA)',HEM:'Heme group',ATP:'ATP',ADP:'ADP'};
-const elements={C:'carbon',N:'nitrogen',O:'oxygen',S:'sulfur',P:'phosphorus',FE:'iron',MG:'magnesium',CA:'calcium',ZN:'zinc',H:'hydrogen'};
-function describe(loci){
-  if(!StructureElement.Loci.is(loci)||!loci.elements.length)return stripTags(lociLabel(loci,{hidePrefix:true,htmlStyling:false})||'');
-  const e=loci.elements[0];const index=OrderedSet.getAt(e.indices,0);const l=StructureElement.Location.create(loci.structure,e.unit,e.unit.elements[index]);
-  const code=StructureProperties.atom.label_comp_id(l);const chain=StructureProperties.chain.auth_asym_id(l);const seq=StructureProperties.residue.auth_seq_id(l);const atom=StructureProperties.atom.label_atom_id(l);const element=StructureProperties.atom.type_symbol(l);
-  return `${residueNames[code]||code} ${seq} · Chain ${chain}\n${elements[element.toUpperCase()]||element} atom ${atom}`;
-}
 export class MolecularStage {
-  constructor(el,{onHover=()=>{},onSelect=()=>{},onMessage=()=>{},onProgress=()=>{}}={}) {this.el=el;this.onHover=onHover;this.onSelect=onSelect;this.onMessage=onMessage;this.onProgress=onProgress;this.reps=[];this.chains=[];this.queue=Promise.resolve();this.busy=false;this.measurements=[];this.isolationVersion=0;}
+  constructor(el,{onHover=()=>{},onSelect=()=>{},onSequenceClear=()=>{},onMessage=()=>{},onProgress=()=>{}}={}) {this.el=el;this.onHover=onHover;this.onSelect=onSelect;this.onSequenceClear=onSequenceClear;this.onMessage=onMessage;this.onProgress=onProgress;this.reps=[];this.chains=[];this.queue=Promise.resolve();this.busy=false;this.measurements=[];this.isolationVersion=0;}
   async init(){
     const spec=DefaultPluginSpec();
     spec.config=[[PluginConfig.VolumeStreaming.Enabled,false]];
@@ -42,67 +31,123 @@ export class MolecularStage {
       transparentBackground:true,
       camera:{mode:'orthographic',manualReset:true,helper:{axes:{name:'off',params:{}}}},
       cameraFog:{name:'off',params:{}},
-      renderer:{backgroundColor:Color(0x10161d),ambientIntensity:.55,light:[{inclination:140,azimuth:40,color:Color(0xe6f4ff),intensity:.85},{inclination:65,azimuth:210,color:Color(0xa1c8dc),intensity:.35}],selectColor:Color(0xffd394),highlightColor:Color(0xe7d2a0)},
-      marking:{highlightEdgeColor:Color(0xdac692),selectEdgeColor:Color(0xe4c499),edgeScale:1,highlightEdgeStrength:.55,selectEdgeStrength:.75},
-      postprocessing:{occlusion:{name:'on',params:{...PD.getDefaultValues(SsaoParams),samples:32,radius:5,bias:.8}},outline:{name:'off',params:{}},antialiasing:{name:'smaa',params:PD.getDefaultValues(SmaaParams)},shadow:{name:'off',params:{}}},
+      ...sceneStyle(),
       trackball:{animate:{name:'off',params:{}},rotateSpeed:1.35,zoomSpeed:2.1,staticMoving:false,dynamicDampingFactor:.22},
       helper:{axes:{name:'off',params:{}}}
     });
     // R and F belong to the app: do not also pan the molecular camera.
     this.plugin.canvas3d.setAttribs({trackball:{bindings:{...DefaultTrackballBindings,keyMoveUp:Binding.Empty,keyMoveDown:Binding.Empty}}});
     this.plugin.managers.interactivity.setProps({granularity:'residue'});
-    this.plugin.behaviors.interaction.hover.subscribe(e=>this.onHover(Loci.isEmpty(e.current.loci)?'':describe(e.current.loci)));
+    this.plugin.behaviors.interaction.hover.subscribe(e=>{
+      const pick = !this.busy && !e.buttons && inspectLoci(e.current.loci, e.current.repr);
+      this.onHover(pick?.label || '', pick ? this.sequenceModel?.position(pick.location) : null);
+    });
     this.plugin.behaviors.interaction.click.subscribe(e=>{
       const loci=e.current.loci;
       if(this.busy||this.measurementPending||e.button!==ButtonsType.Flag.Primary||Object.values(e.modifiers||{}).some(Boolean))return;
       if(Loci.isEmpty(loci)){if(!this.measuring){this.clearSelection();this.onSelect(null);}return;}
-      if(!StructureElement.Loci.is(loci))return;
-      this.selected=loci;
-      if(this.measuring){this.measurePoint(loci);return;}
-      this.plugin.managers.interactivity.lociSelects.selectOnly({loci});
-      this.onSelect({label:describe(loci),loci});
+      const pick = inspectLoci(loci, e.current.repr);
+      if(!pick)return;
+      if(this.measuring){this.measurePoint(pick.loci);return;}
+      this.clearSequenceRange();
+      this.selected = Loci.normalize(pick.loci, 'residue');
+      this.plugin.managers.interactivity.lociSelects.selectOnly({loci:this.selected},false);
+      this.onSelect({label:pick.label,loci:this.selected,position:this.sequenceModel?.position(pick.location)});
     });
     this.plugin.canvas3d.camera.changed.subscribe(()=>{const camera=this.plugin.canvas3d.camera;const initial=this.initialCamera;const zoom=initial?Vec3.distance(initial.position,initial.target)/Math.max(.01,Vec3.distance(camera.position,camera.target)):1;this.el.dataset.zoom=zoom.toFixed(2);this.el.dataset.cameraMoving=String(camera.transition.inTransition);if(camera.transition.inTransition){this.el.dataset.motionFrames=String(1+Number(this.el.dataset.motionFrames||0));this.el.dataset.motionDuration=String(camera.transition.durationMs);}this.el.closest('.world')?.style.setProperty('--zoom-protection',Math.min(1,Math.max(0,(zoom-1)/1.5)).toFixed(3));});
     const interruptFlight=()=>{const camera=this.plugin.canvas3d.camera;if(camera.transition.inTransition)camera.transition.finish(camera.getSnapshot());};
     this.gestureSubscriptions=['drag','pinch','wheel'].map(name=>this.plugin.canvas3d.input[name].subscribe(interruptFlight));
     this.resizeObserver=new ResizeObserver(()=>this.reframe());
     this.resizeObserver.observe(this.el);
-    for(const selector of ['.structure-label','.control-dock']){const target=document.querySelector(selector);if(target)this.resizeObserver.observe(target);}
+    for(const selector of ['.structure-label','.scene-bottom']){const target=document.querySelector(selector);if(target)this.resizeObserver.observe(target);}
     this.reframe();
     return this;
   }
   frame(){
-    const world=this.el.closest('.world'),title=document.querySelector('.structure-label').getBoundingClientRect(),dock=document.querySelector('.control-dock').getBoundingClientRect();
+    const world=this.el.closest('.world');
+    if(!world)return stageFrame({width:this.el.clientWidth,height:this.el.clientHeight});
+    const title=document.querySelector('.structure-label').getBoundingClientRect(),dock=document.querySelector('.control-dock').getBoundingClientRect();
     const mobile=innerWidth<=680,immersive=world.classList.contains('immersive');
     const left=mobile||immersive?0:document.querySelector('.discovery').getBoundingClientRect().right+24;
-    const dockStyle=getComputedStyle(document.querySelector('.scene-bottom'));
+    const controls=document.querySelector('.scene-bottom');
+    const dockStyle=getComputedStyle(controls);
     const safeBottom=parseFloat(getComputedStyle(world).getPropertyValue('--safe-bottom'))||0;
     // Read the destination inset, not an intermediate frame of the dock's animation.
     const dockTop=mobile?world.clientHeight-parseFloat(dockStyle.getPropertyValue('--dock-bottom'))-safeBottom-dock.height:dock.top;
-    const panelTop=mobile&&immersive&&world.classList.contains('inspector-open')?parseFloat(document.querySelector('#inspector').style.top)-12:dockTop;
-    const frame=stageFrame({width:world.clientWidth,height:world.clientHeight,left,top:title.bottom+20,bottom:Math.min(dockTop,panelTop)-20});
+    const controlsTop=dockTop-(controls.offsetHeight-dock.height);
+    const panelTop=mobile&&immersive&&world.classList.contains('inspector-open')?parseFloat(document.querySelector('#inspector').style.top)-12:controlsTop;
+    const frame=stageFrame({width:world.clientWidth,height:world.clientHeight,left,top:title.bottom+(mobile?20:35),bottom:Math.min(controlsTop,panelTop)-20});
     world.style.setProperty('--stage-offset',frame.offset+'px');
     return frame;
   }
+  viewBounds(snapshot){
+    const back=Vec3.normalize(Vec3(),Vec3.sub(Vec3(),snapshot.position,snapshot.target));
+    const right=Vec3.normalize(Vec3(),Vec3.cross(Vec3(),snapshot.up,back));
+    const up=Vec3.cross(Vec3(),back,right);
+    const cartoon=this.representation==='cartoon';
+    const padding=this.representation==='ball-and-stick'?.65:2;
+    const components=[{structure:this.polymer?.obj.data,cartoon,padding}];
+    for(const component of [this.ligand,this.ions,this.branches]){
+      if(component)components.push({structure:component.obj.data,padding:this.representation==='atoms'?2:.65});
+    }
+    const bounds=projectedBounds(components,right,up,back);
+    if(bounds)return bounds;
+    const {center,radius}=this.structure.obj.data.boundary.sphere;
+    return {center,width:radius*2,height:radius*2,depth:radius*2};
+  }
+  homeFrame(snapshot,frame){
+    const camera=this.plugin.canvas3d.camera;
+    const {center}=this.homeBounds;
+    const radius=projectedScale(this.homeBounds,frame)*Math.min(this.el.clientWidth,this.el.clientHeight)/2;
+    const dir=Vec3.normalize(Vec3(),Vec3.sub(Vec3(),snapshot.target,snapshot.position));
+    const home=camera.getInvariantFocus(center,radius,snapshot.up,dir);
+    // Zoom comes from camera distance. Keep the depth slab wide enough when
+    // orbiting a slim assembly with its long axis pointed towards the camera.
+    const sphere=this.structure.obj.data.boundary.sphere;
+    home.radius=Math.max(radius,sphere.radius+Vec3.distance(center,sphere.center));
+    home.radiusMax=Math.max(sphere.radius*2,home.radius);
+    return home;
+  }
   reframe(){
+    if(!this.plugin?.canvas3d)return;
     cancelAnimationFrame(this.resizeFrame);
     this.resizeFrame=requestAnimationFrame(()=>{
       this.plugin.handleResize();this.plugin.canvas3d.handleResize();
       const frame=this.frame();
-      if(!this.structure?.obj||!this.initialCamera||this.busy)return;
-      const camera=this.plugin.canvas3d.camera,sphere=this.structure.obj.data.boundary.sphere;
-      const radius=fitRadius(sphere.radius,this.el.clientWidth,this.el.clientHeight,frame.diameter);
-      const distance=camera.getTargetDistance(radius),ratio=distance/(this.fitDistance||distance);
-      if(Math.abs(ratio-1)<.001)return;
+      if(this.busy){this.queue.then(()=>this.reframe());return;}
+      if(!this.structure?.obj||!this.initialCamera)return;
+      const camera=this.plugin.canvas3d.camera,previous=this.fitLayout,canvasHeight=this.el.clientHeight;
+      if(!previous)return;
+      if(!this.frameGeometryChanged && frame.fitWidth===previous.fitWidth && frame.fitHeight===previous.fitHeight && canvasHeight===previous.canvasHeight)return;
       const snapshot=camera.transition.inTransition?structuredClone(camera.transition.target):camera.getSnapshot();
-      snapshot.position=Vec3.scaleAndAdd(Vec3(),snapshot.target,Vec3.sub(Vec3(),snapshot.position,snapshot.target),ratio);
-      this.initialCamera.position=Vec3.scaleAndAdd(Vec3(),this.initialCamera.target,Vec3.sub(Vec3(),this.initialCamera.position,this.initialCamera.target),ratio);
-      this.initialCamera.radius=radius;this.fitDistance=distance;
+      const oldHome=this.initialCamera,oldBounds=this.homeBounds;
+      if(this.frameGeometryChanged)this.homeBounds=this.viewBounds(oldHome);
+      const home=this.homeFrame(oldHome,frame);
+      const wasHome=Vec3.distance(snapshot.position,oldHome.position)<.001
+        && Vec3.distance(snapshot.target,oldHome.target)<.001 && Vec3.distance(snapshot.up,oldHome.up)<.001;
+      const geometryChanged=this.frameGeometryChanged;
+      this.initialCamera=home;
+      this.fitLayout={...frame,canvasHeight};
+      this.frameGeometryChanged=false;
+      // This includes an in-flight reset. Always retarget it to the new home
+      // instead of scaling an intermediate camera as panels finish closing.
+      if(wasHome){this.flyTo(home,450);return;}
+      const viewDirection=Vec3.normalize(Vec3(),Vec3.sub(Vec3(),snapshot.position,snapshot.target));
+      const homeDirection=Vec3.normalize(Vec3(),Vec3.sub(Vec3(),oldHome.position,oldHome.target));
+      const homeOrientation=Vec3.dot(viewDirection,homeDirection)>.9999 && Vec3.dot(snapshot.up,oldHome.up)>.9999;
+      let from=oldBounds,to=this.homeBounds;
+      if(this.focused)from=to={width:1,height:1};
+      else if(!homeOrientation)from=to=this.viewBounds(snapshot);
+      const ratio=canvasHeight*projectedScale(to,frame)/(previous.canvasHeight*projectedScale(from,previous));
+      const distance=Vec3.distance(snapshot.position,snapshot.target)*ratio;
+      if(!this.focused && geometryChanged)Vec3.add(snapshot.target,snapshot.target,Vec3.sub(Vec3(),home.target,oldHome.target));
+      Vec3.scaleAndAdd(snapshot.position,snapshot.target,viewDirection,distance);
+      if(!this.focused)snapshot.radius=home.radius;
       this.flyTo(snapshot,450);
     });
   }
   applyTheme(theme){
-    this.plugin.canvas3d.setProps({renderer:{backgroundColor:Color(theme.background)}});
+    this.plugin.canvas3d.setProps(sceneStyle(theme));
     this.plugin.canvas3d.requestDraw();
   }
   serialize(fn){const run=this.queue.then(fn,fn);this.queue=run.catch(()=>{});return run;}
@@ -113,6 +158,7 @@ export class MolecularStage {
       assertCurrent();this.busy=true;
       try{
         this.fadeToken=(this.fadeToken||0)+1;this.dimmed=false;this.contextAlpha=1;this.spin(false);this.selected=null;this.stopMeasurement();this.distanceRefs=[];this.feature=null;this.isolated=null;this.reps=[];this.onHover('');
+        this.clearSequenceRange();this.sequenceModel=null;
         await this.plugin.clear();assertCurrent();this.item=item;this.colorMode=colorMode;this.representation=representation;
         assertCurrent();this.onProgress('Reading coordinates',1);
         const data=buffer?await this.plugin.builders.data.rawData({data:buffer,label:item.id},{state:{isGhost:true}}):await this.plugin.builders.data.download({url:item.remote?`https://models.rcsb.org/${item.id.toLowerCase()}.bcif`:`/structures/${item.id}.bcif`,isBinary:true},{state:{isGhost:true}});
@@ -127,16 +173,21 @@ export class MolecularStage {
         await this.render(assertCurrent);assertCurrent();
         const s=this.structure.obj.data;
         this.readChains(s);
+        this.sequenceModel = new SequenceModel(s, new Map(this.chains.map(c => [c.id, c.color])));
         const sphere=s.boundary.sphere;
         this.plugin.handleResize();this.plugin.canvas3d.handleResize();
         const frame=this.frame();
-        const focus=this.plugin.canvas3d.camera.getFocus(sphere.center,fitRadius(sphere.radius,this.el.clientWidth,this.el.clientHeight,frame.diameter));
-        focus.radiusMax=sphere.radius*2;
+        const focus=this.plugin.canvas3d.camera.getFocus(sphere.center,sphere.radius);
         const {rotation}=structureLayingTransform([s]);
-        const oriented=changeCameraRotation(focus,rotation);if(item.id==='7AHL'){const dir=Vec3.sub(Vec3(),oriented.target,oriented.position);oriented.up=Vec3.normalize(Vec3(),Vec3.cross(Vec3(),dir,oriented.up));}this.plugin.managers.camera.setSnapshot(oriented,0);
+        const oriented=changeCameraRotation(focus,rotation);
+        if(item.id==='7AHL'){const dir=Vec3.sub(Vec3(),oriented.target,oriented.position);oriented.up=Vec3.normalize(Vec3(),Vec3.cross(Vec3(),dir,oriented.up));}
+        this.homeBounds=this.viewBounds(oriented);
+        this.initialCamera=this.homeFrame(oriented,frame);
+        this.fitLayout={...frame,canvasHeight:this.el.clientHeight};
+        this.focused=false;this.frameGeometryChanged=false;
+        this.plugin.managers.camera.setSnapshot(this.initialCamera,0);
         await pause(120);
-        this.initialCamera=this.plugin.canvas3d.camera.getSnapshot();this.fitDistance=Vec3.distance(this.initialCamera.position,this.initialCamera.target);
-        return {atoms:s.elementCount,chains:this.chains,ligands:this.readLigands(),polymerUnits:s.units.filter(u=>u.polymerElements?.length).length};
+        return {atoms:s.elementCount,chains:this.chains,sequences:this.sequenceModel.rows,ligands:this.readLigands(),polymerUnits:s.units.filter(u=>u.polymerElements?.length).length};
       }finally{this.busy=false;}
     });
   }
@@ -152,15 +203,16 @@ export class MolecularStage {
     const update=this.plugin.build();for(const r of this.reps)update.delete(r.ref);await update.commit();assertCurrent();this.reps=[];
     const s=this.structure.obj.data;const huge=s.elementCount>100000;
     const type=this.representation==='surface'?'gaussian-surface':this.representation==='atoms'?'spacefill':this.representation;
-    const base={...this.colorProps(),type,typeParams:{quality:huge?'medium':'high',alpha:1,ignoreHydrogens:true,material:{metalness:.06,roughness:.42,bumpiness:0},sizeFactor:type==='cartoon'?.28:type==='ball-and-stick'?.24:1,resolution:huge?1.5:.8,smoothness:1,radiusOffset:1.2}};
+    const base={...this.colorProps(),type,typeParams:{...polymerAppearance(type,huge),alpha:1,ignoreHydrogens:true,sizeFactor:type==='cartoon'?.32:type==='ball-and-stick'?.24:1}};
     if(this.polymer)this.reps.push(await this.plugin.builders.structure.representation.addRepresentation(this.polymer,base));
-    for(const c of [this.ligand,this.ions,this.branches].filter(Boolean)){assertCurrent();this.reps.push(await this.plugin.builders.structure.representation.addRepresentation(c,{type:this.representation==='atoms'?'spacefill':'ball-and-stick',typeParams:{sizeFactor:.24,quality:'medium'},color:'element-symbol',colorParams:{carbonColor:{name:'uniform',params:{value:Color(0xb69262)}}}}));}
+    for(const c of [this.ligand,this.ions,this.branches].filter(Boolean)){assertCurrent();this.reps.push(await this.plugin.builders.structure.representation.addRepresentation(c,{type:this.representation==='atoms'?'spacefill':'ball-and-stick',typeParams:{sizeFactor:.24,quality:'medium'},...ligandColor}));}
   }
   changeAppearance(property,value){return this.serialize(async()=>{
     this.busy=true;
     try{
       const isolated=this.isolated;await this.clearFeature(false);this[property]=value;await this.render();
       if(isolated)await this.applyIsolation(isolated.kind,isolated.id,{focus:false,animate:false});
+      if(property==='representation'){this.frameGeometryChanged=true;this.reframe();}
     }finally{this.busy=false;}
   });}
   changeRepresentation(type){return this.changeAppearance('representation',type);}
@@ -172,23 +224,61 @@ export class MolecularStage {
     this.chains.sort((a,b)=>a.id.localeCompare(b.id,undefined,{numeric:true}));
   }
   restore(){this.isolationVersion++;return this.serialize(async()=>{this.busy=true;try{await this.clearFeature();this.reset();}finally{this.busy=false;}});}
-  reset(){this.plugin.managers.interactivity.lociSelects.deselectAll();this.selected=null;this.flyTo(this.initialCamera,850);}
+  reset(){
+    this.focused=false;
+    this.clearSelection();this.plugin.managers.interactivity.lociHighlights.clearHighlights();this.onHover('');
+    // Measure once more in case a panel is still resizing as the camera resets.
+    const frame=this.frame();
+    if(this.frameGeometryChanged)this.homeBounds=this.viewBounds(this.initialCamera);
+    this.initialCamera=this.homeFrame(this.initialCamera,frame);
+    this.fitLayout={...frame,canvasHeight:this.el.clientHeight};
+    this.frameGeometryChanged=false;
+    this.flyTo(this.initialCamera,850);
+  }
   spin(on){this.spinning=on;this.plugin?.canvas3d?.setProps({trackball:{animate:on?{name:'spin',params:{speed:.025,axis:[0,1,0]}}:{name:'off',params:{}}}});}
-  flyTo(snapshot,duration=950){this.plugin.canvas3d.commit(true);this.plugin.canvas3d.camera.setState(snapshot,reduced()?0:duration,{easing:'cubic-in-out'});this.plugin.canvas3d.requestDraw();}
+  flyTo(snapshot,duration=950){
+    const canvas=this.plugin.canvas3d;
+    canvas.commit(true);
+    canvas.camera.setState(snapshot,reduced()?0:duration,{easing:'cubic-in-out'});
+    canvas.requestDraw();
+  }
   focusLoci(loci){
     const camera=this.plugin.canvas3d.camera,target=this.plugin.managers.camera.getFocusLociBase(loci,{minRadius:7,extraRadius:5});
-    if(target){const frame=this.frame();const radius=fitRadius(target.radius,this.el.clientWidth,this.el.clientHeight,frame.diameter);this.flyTo(camera.getFocus(target.target,radius));}
+    if(target){this.focused=true;const frame=this.frame();const radius=fitRadius(target.radius,this.el.clientWidth,this.el.clientHeight,frame.diameter);this.flyTo(camera.getFocus(target.target,radius));}
   }
   focusSelected(){if(this.selected)this.focusLoci(this.selected);}
-  clearSelection(){this.selected=null;this.plugin.managers.interactivity.lociSelects.deselectAll();}
-  readLigands(){const out=new Map();for(const comp of [this.ligand,this.ions].filter(Boolean)){const s=comp.obj.data;for(const u of s.units){if(u.kind!==0)continue;for(const atom of u.elements){const l=StructureElement.Location.create(s,u,atom);const code=StructureProperties.atom.label_comp_id(l);if(!out.has(code))out.set(code,{id:code,name:s.models[0].properties.chemicalComponentMap.get(code)?.name||residueNames[code]||code});}}}return [...out.values()];}
+  clearSelection(){
+    const hadSelection=!!(this.selected||this.sequenceRange);
+    this.selected=null;
+    this.sequenceRange=null;
+    this.plugin.managers.interactivity.lociSelects.deselectAll();
+    if(hadSelection)this.onSequenceClear();
+  }
+  clearSequenceRange(){if(this.sequenceRange)this.clearSelection();}
+  selectSequenceRange(key,start,end=start){
+    if(this.busy || !this.sequenceModel?.byKey.has(key))return false;
+    this.stopMeasurement();
+    this.selected=null;
+    this.sequenceRange={key,start,end};
+    const loci=this.sequenceModel.loci(key,start,end);
+    if(loci)this.plugin.managers.interactivity.lociSelects.selectOnly({loci},false);
+    else this.plugin.managers.interactivity.lociSelects.deselectAll();
+    return true;
+  }
+  hoverSequenceResidue(key,index){
+    const manager=this.plugin.managers.interactivity.lociHighlights;
+    const loci=!this.busy && this.sequenceModel?.loci(key,index);
+    if(loci)manager.highlightOnly({loci},false);
+    else manager.clearHighlights();
+  }
+  readLigands(){const out=new Map();for(const comp of [this.ligand,this.ions].filter(Boolean)){const s=comp.obj.data;for(const u of s.units){if(u.kind!==0)continue;for(const atom of u.elements){const l=StructureElement.Location.create(s,u,atom);const code=StructureProperties.atom.label_comp_id(l);if(!out.has(code))out.set(code,{id:code,name:s.models[0].properties.chemicalComponentMap.get(code)?.name||residueName(code)});}}}return [...out.values()];}
   async applyIsolation(selector,value,{focus=true,animate=true}={}){
     const expr=selector==='chain'?MS.struct.generator.atomGroups({'chain-test':MS.core.rel.eq([MS.struct.atomProperty.macromolecular.auth_asym_id(),value])}):MS.struct.generator.atomGroups({'residue-test':MS.core.rel.eq([MS.struct.atomProperty.macromolecular.label_comp_id(),value])});
     this.feature=await this.plugin.builders.structure.tryCreateComponentFromExpression(this.structure,expr,'isolated-component',{label:value});
     if(!this.feature)return false;
     const type=selector==='chain'?this.representation==='surface'?'gaussian-surface':this.representation==='atoms'?'spacefill':this.representation:'ball-and-stick';
     const huge=this.feature.obj.data.elementCount>100000;
-    await this.plugin.builders.structure.representation.addRepresentation(this.feature,{type,...(selector==='chain'?this.colorProps():{color:'element-symbol'}),typeParams:{sizeFactor:type==='cartoon'?.28:type==='ball-and-stick'?.3:1,smoothness:1,radiusOffset:1.2,resolution:huge?1.5:.8,quality:huge?'medium':'high',material:{roughness:.42,metalness:.06}}});
+    await this.plugin.builders.structure.representation.addRepresentation(this.feature,{type,...(selector==='chain'?this.colorProps():{color:'element-symbol'}),typeParams:{...polymerAppearance(type,huge),sizeFactor:type==='cartoon'?.32:type==='ball-and-stick'?.3:1}});
     this.isolated={kind:selector,id:value};this.dimmed=true;
     await this.fadeContext(.09,animate?350:0);
     if(focus)this.focusLoci(Structure.toStructureElementLoci(this.feature.obj.data));

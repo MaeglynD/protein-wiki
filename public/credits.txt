@@ -11,7 +11,9 @@ Sehnal et al. (2021), Mol* Viewer: modern web app for 3D visualization and analy
 https://doi.org/10.1093/nar/gkab314
 
 Curated thumbnail images: original renderings from PDB coordinates, generated with the same Mol* scene recipes as the interactive stage.
-Live archive thumbnail images: RCSB PDB, https://cdn.rcsb.org/images/structures/.
+Live archive thumbnail images from RCSB PDB and Protein Data Bank in Europe (PDBe).
+https://www.rcsb.org/
+https://www.ebi.ac.uk/pdbe/
 
 Typography: DM Sans and Instrument Serif, SIL Open Font License 1.1. Full font licences in /licenses/.
 Interface symbols: original SVG line icons.

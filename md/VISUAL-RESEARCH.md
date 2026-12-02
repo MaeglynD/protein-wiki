@@ -156,6 +156,12 @@ The factual basis for these records is the corresponding RCSB entry linked in th
 
 All scene suggestions are visual design recommendations and require rendered QA; they have not been camera-tested in the actual app by this research agent. No specific quaternion is asserted as verified. Use a fixed per-entry tested camera and save it with the thumbnail recipe.
 
+## Molecular lighting
+
+Vitrify renders its interactive view with WebGPU and offers a Blender Cycles render of the same frame for comparison. Its browser renderer uses key, fill and back lights, cavity shading and different surface finishes for different molecular representations. [Vitrify viewer](https://vitrify.ai/viewer) · [Published viewer module](https://viewer.vitrify.ai/lib/vitrify-viewer.js)
+
+The Mol* stage uses its original two cool directional lights, white ambient light and ambient occlusion across all five themes. Selecting a sequence range adds a terracotta tint to the corresponding residues.
+
 ## Search implications
 
 The user should be able to retrieve any currently displayed object's visible name with a prefix. `ribo` must retain Ribonuclease A **and** Ribosome; `rubre` must retrieve Rubredoxin. This is a retrieval guarantee, not a reason to hardcode only two typo cases: token-prefix matching on name, aliases, polymer descriptions and IDs should run on every loaded/curated record immediately while remote search follows. Rank exact title/token prefix above broad substring matches; merge by PDB identifier so curated aliases survive metadata hydration. A broad remote search is complementary to these guarantees. Search need not replace readable common names with uppercase deposition titles.

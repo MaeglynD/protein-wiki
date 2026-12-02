@@ -6,6 +6,7 @@ const paths = {
  bookmark:'<path d="M6 4h12v17l-6-4-6 4z"/>',
  sparkle:'<path d="m12 3 2.6 6.4L21 12l-6.4 2.6L12 21l-2.6-6.4L3 12l6.4-2.6z"/>',
  grid:'<rect x="4" y="4" width="6" height="6" rx="1"/><rect x="14" y="4" width="6" height="6" rx="1"/><rect x="4" y="14" width="6" height="6" rx="1"/><rect x="14" y="14" width="6" height="6" rx="1"/>',
+ sequence:'<path d="M3 7h18M3 16h18M5 7v4m4-4v2m4-2v4m4-4v2m2 7v4m-4-4v2m-4-2v4m-4-4v2"/>',
  reset:'<path d="M4 9a8 8 0 1 1 0 6M4 4v5h5"/>',
  play:'<path d="m8 4 12 8-12 8z"/>',
  pause:'<path d="M8 5v14M16 5v14"/>',

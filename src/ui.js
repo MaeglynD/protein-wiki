@@ -1,6 +1,20 @@
 import {icon} from './icons.js';
 import {reduced} from './motion.js';
 export {reduced};
+const navigationKeys=new Set(['Tab','ArrowLeft','ArrowRight','ArrowUp','ArrowDown','Home','End','PageUp','PageDown']);
+
+// A letter shortcut can make a pointer-focused button match :focus-visible.
+// Keep the current input mode until a pointer action or navigation key changes it.
+export function trackFocusInput(){
+  const root=document.documentElement;
+  document.addEventListener('pointerdown',()=>{root.dataset.focusInput='pointer';},{capture:true,passive:true});
+  document.addEventListener('keydown',event=>{
+    if(navigationKeys.has(event.key) && !event.altKey && !event.metaKey)root.dataset.focusInput='keyboard';
+  },true);
+}
+export function hasKeyboardFocus(element){
+  return document.documentElement.dataset.focusInput!=='pointer' && element.matches(':focus-visible');
+}
 const ease='cubic-bezier(.16,1,.3,1)';
 const animations=new WeakMap();
 export function appear(el,show,{y=8,scale=.98,duration=300}={}){
@@ -15,7 +29,7 @@ export function appear(el,show,{y=8,scale=.98,duration=300}={}){
 }
 
 export class Layers {
-  constructor(onLayout=()=>{}){this.onLayout=onLayout;this.current=null;this.menu=null;window.addEventListener('resize',()=>this.position());document.addEventListener('scroll',e=>{if(this.menu&&e.target!==this.menu.el&&e.target.contains?.(this.menu.anchor))this.closeMenu();},true);document.addEventListener('pointerdown',e=>{if(this.menu&&!this.menu.el.contains(e.target)&&!this.menu.anchor.contains(e.target))this.closeMenu();const c=this.current;if(c&&!c.el.contains(e.target)&&!c.anchor.contains(e.target)&&!e.target.closest('.choice-menu'))this.close();});document.addEventListener('keydown',e=>{if(e.key==='Escape'){if(this.menu){this.closeMenu(true);e.stopImmediatePropagation();}else if(this.current){this.close(true);e.stopImmediatePropagation();}}});this.ro=new ResizeObserver(()=>this.position());}
+  constructor(onLayout=()=>{}){this.onLayout=onLayout;this.current=null;this.menu=null;window.addEventListener('resize',()=>this.position());document.addEventListener('scroll',e=>{if(this.menu&&e.target!==this.menu.el&&e.target.contains?.(this.menu.anchor))this.closeMenu();},true);document.addEventListener('pointerdown',e=>{if(this.menu&&!this.menu.el.contains(e.target)&&!this.menu.anchor.contains(e.target))this.closeMenu();const c=this.current;if(c&&!c.el.contains(e.target)&&!c.anchor.contains(e.target)&&!e.target.closest('.choice-menu'))this.close();});this.ro=new ResizeObserver(()=>this.position());}
   toggle(el,anchor,side='below'){if(this.current?.el===el){this.close();return;}this.open(el,anchor,side);}
   openAt(el,point){
     const anchor={point,contains:()=>false,setAttribute:()=>{},focus:()=>document.querySelector('#viewer').focus({preventScroll:true}),getBoundingClientRect:()=>({left:point.x,right:point.x,top:point.y,bottom:point.y,width:0,height:0})};
@@ -24,6 +38,7 @@ export class Layers {
   open(el,anchor,side='below'){this.close();document.querySelector('.world').append(el);this.current={el,anchor,side};anchor.setAttribute('aria-expanded','true');document.querySelector(({filters:'#filters-toggle',inspector:'#parts',details:'#structure-details'})[el.id]||'#no-controller')?.setAttribute('aria-expanded','true');el.setAttribute('role','dialog');el.hidden=false;this.place(this.current);this.ro.observe(el);appear(el,true,{y:side==='above'?10:-8});document.querySelector('.world').classList.add('layer-open');document.querySelector('.world').classList.toggle('inspector-open',el.id==='inspector');this.onLayout();el.setAttribute('aria-label',({filters:'Filter structures',inspector:'Structure controls',details:'Structure information',selection:'Selected atom'})[el.id]||'Options');if(side==='point'||innerWidth<=680){el.tabIndex=-1;el.focus({preventScroll:true});}else(el.querySelector('.choice')||el.querySelector('.selection-actions button')||el.querySelector('button,a'))?.focus({preventScroll:true});}
   close(focus=false){this.closeMenu();if(!this.current)return;const {el,anchor}=this.current;this.current=null;this.ro.unobserve(el);anchor.setAttribute('aria-expanded','false');document.querySelector(({filters:'#filters-toggle',inspector:'#parts',details:'#structure-details'})[el.id]||'#no-controller')?.setAttribute('aria-expanded','false');appear(el,false);document.querySelector('.world').classList.remove('layer-open','inspector-open');this.onLayout();if(focus)(document.querySelector(({filters:'#filters-toggle',inspector:'#parts',details:'#structure-details',selection:'#viewer'})[el.id]||'#no-controller')||anchor).focus({preventScroll:true});}
   place({el,anchor,side}){
+    if(el.classList.contains('choice-menu')){this.placeMenu(el,anchor);return;}
     const world=document.querySelector('.world');
     if(el.id==='inspector'&&innerWidth<=680){
       const dock=document.querySelector('.control-dock').getBoundingClientRect(),safe=parseFloat(getComputedStyle(world).getPropertyValue('--safe-bottom'))||0;
@@ -38,7 +53,7 @@ export class Layers {
     const world=document.querySelector('.world'),mobile=innerWidth<=680,immersive=world.classList.contains('immersive');
     const rail=document.querySelector('.discovery').getBoundingClientRect();
     const title=document.querySelector('.structure-label').getBoundingClientRect();
-    const dock=document.querySelector('.control-dock').getBoundingClientRect();
+    const dock=document.querySelector('.scene-bottom').getBoundingClientRect();
     const left=mobile||immersive?16:rail.right+28,right=innerWidth-16;
     const top=Math.min(title.bottom+18,innerHeight*.36),bottom=dock.top-14;
     const width=Math.min(278,right-left);
@@ -53,18 +68,143 @@ export class Layers {
     Object.assign(el.style,{position:'fixed',left:x+'px',top:y+'px',right:'auto',bottom:'auto',transformOrigin:(point.x<x?'left':'right')+' '+(point.y<y?'top':'bottom')});
   }
   position(){if(this.current)this.place(this.current);if(this.menu)this.place(this.menu);}
-  closeMenu(focus=false){if(!this.menu)return;const {el,anchor}=this.menu;this.menu=null;anchor.setAttribute('aria-expanded','false');appear(el,false);setTimeout(()=>el.remove(),200);if(focus)(document.querySelector(({filters:'#filters-toggle',inspector:'#parts',details:'#structure-details',selection:'#viewer'})[el.id]||'#no-controller')||anchor).focus({preventScroll:true});}
-  enhance(root=document){root.querySelectorAll('select:not([data-enhanced])').forEach(select=>{
-    select.dataset.enhanced='true';select.hidden=true;select.tabIndex=-1;const label=select.parentElement.childNodes[0]?.textContent?.trim()||select.id;
-    const b=document.createElement('button');b.type='button';b.className='choice';b.id=select.id+'-choice';b.setAttribute('role','combobox');b.setAttribute('aria-haspopup','listbox');b.setAttribute('aria-expanded','false');b.setAttribute('aria-label',label);select.after(b);
-    const sync=()=>{b.innerHTML=`<span>${select.selectedOptions[0]?.textContent||''}</span>${icon('chevron')}`;};sync();select.addEventListener('change',sync);select.syncChoice=sync;
-    const open=()=>{if(this.menu?.anchor===b){this.closeMenu();return;}this.closeMenu();const menu=document.createElement('div');menu.className='choice-menu glass';menu.id=select.id+'-options';menu.setAttribute('role','listbox');menu.setAttribute('aria-label',label);b.setAttribute('aria-controls',menu.id);b.setAttribute('aria-expanded','true');const options=[...select.options];options.forEach((o,i)=>{const option=document.createElement('button');option.type='button';option.setAttribute('role','option');option.setAttribute('aria-selected',o.selected);option.dataset.index=i;option.textContent=o.textContent;option.tabIndex=o.selected?0:-1;if(o.selected)option.insertAdjacentHTML('beforeend',icon('check'));option.onclick=()=>{select.value=o.value;select.dispatchEvent(new Event('change',{bubbles:true}));this.closeMenu(true);};menu.append(option);});document.querySelector('.world').append(menu);menu.style.width=b.offsetWidth+'px';this.menu={el:menu,anchor:b,side:'below'};this.place(this.menu);appear(menu,true,{y:-5,scale:.985,duration:240});const selected=menu.querySelector('[aria-selected=true]')||menu.firstChild;selected.focus({preventScroll:true});selected.scrollIntoView({block:'nearest'});
-      let typed='',timer;menu.addEventListener('keydown',e=>{const opts=[...menu.children],i=opts.indexOf(document.activeElement);let n;if(e.key==='ArrowDown')n=(i+1)%opts.length;if(e.key==='ArrowUp')n=(i-1+opts.length)%opts.length;if(e.key==='Home')n=0;if(e.key==='End')n=opts.length-1;if(e.key==='Tab')this.closeMenu();if(e.key.length===1&&!e.ctrlKey&&!e.metaKey&&e.key!==' '){clearTimeout(timer);typed+=e.key.toLowerCase();n=opts.findIndex(o=>o.textContent.toLowerCase().startsWith(typed));timer=setTimeout(()=>typed='',700);}if(n>=0){e.preventDefault();opts[n].focus();}});
-    };b.onclick=open;b.onkeydown=e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();open();}};
-  });}
+  placeMenu(el, anchor) {
+    const r = anchor.getBoundingClientRect(), margin = 12, gap = 6;
+    const width = Math.min(innerWidth - 2 * margin, Math.max(140, r.width));
+    el.style.width = width + 'px';
+    const wanted = Math.min(el.scrollHeight + 2, 294);
+    const below = Math.max(0, innerHeight - margin - r.bottom - gap);
+    const above = Math.max(0, r.top - gap - margin);
+    const opensAbove = wanted > below && above > below;
+    const height = Math.min(wanted, opensAbove ? above : below);
+    Object.assign(el.style, {
+      left: Math.max(margin, Math.min(r.left, innerWidth - margin - width)) + 'px',
+      top: (opensAbove ? r.top - gap - height : r.bottom + gap) + 'px',
+      maxHeight: height + 'px', transformOrigin: opensAbove ? 'left bottom' : 'left top'
+    });
+  }
+
+  closeMenu(focus = false) {
+    if (!this.menu) return;
+    const {el, anchor} = this.menu;
+    this.menu = null;
+    anchor.setAttribute('aria-expanded', 'false');
+    anchor.removeAttribute('aria-activedescendant');
+    anchor.removeAttribute('aria-controls');
+    el.removeAttribute('id');
+    for (const option of el.children) option.removeAttribute('id');
+    appear(el, false);
+    setTimeout(() => el.remove(), 200);
+    if (focus && anchor.isConnected) anchor.focus({preventScroll:true});
+  }
+
+  enhance(root = document) {
+    for (const select of root.querySelectorAll('select:not([data-enhanced])')) this.enhanceSelect(select);
+  }
+
+  enhanceSelect(select) {
+    const label = select.getAttribute('aria-label') || select.parentElement.firstChild?.textContent?.trim() || select.id;
+    const trigger = document.createElement('button');
+    trigger.type = 'button';
+    trigger.id = select.id + '-choice';
+    trigger.className = 'choice';
+    trigger.setAttribute('role', 'combobox');
+    trigger.setAttribute('aria-label', label);
+    trigger.setAttribute('aria-haspopup', 'listbox');
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.innerHTML = `<span></span>${icon('chevron')}`;
+    select.dataset.enhanced = 'true';
+    select.hidden = true;
+    select.tabIndex = -1;
+    select.after(trigger);
+    const sync = () => {
+      trigger.firstElementChild.textContent = select.selectedOptions[0]?.textContent || '';
+      trigger.disabled = !select.options.length || select.disabled;
+    };
+    sync();
+    select.syncChoice = sync;
+    select.addEventListener('change', sync);
+
+    const open = () => {
+      this.closeMenu();
+      const el = document.createElement('div');
+      el.className = 'choice-menu glass';
+      el.id = select.id + '-options';
+      el.setAttribute('role', 'listbox');
+      el.setAttribute('aria-label', label);
+      const options = Array.from(select.options);
+      for (const [i, source] of options.entries()) {
+        const option = document.createElement('button');
+        option.type = 'button';
+        option.tabIndex = -1;
+        option.id = el.id + '-' + i;
+        option.setAttribute('role', 'option');
+        option.setAttribute('aria-selected', String(source.selected));
+        option.textContent = source.textContent;
+        if (source.selected) option.insertAdjacentHTML('beforeend', icon('check'));
+        option.onclick = () => commit(i);
+        el.append(option);
+      }
+      document.querySelector('.world').append(el);
+      this.menu = {el, anchor:trigger, side:'below'};
+      trigger.setAttribute('aria-controls', el.id);
+      trigger.setAttribute('aria-expanded', 'true');
+      this.placeMenu(el, trigger);
+      appear(el, true, {y:el.style.transformOrigin.includes('bottom') ? 5 : -5, scale:.985, duration:240});
+      let active = -1, typed = '', typedAt = 0;
+      const activate = i => {
+        const option = el.children[i];
+        if (!option) return;
+        if (active >= 0) delete el.children[active].dataset.active;
+        active = i;
+        option.dataset.active = 'true';
+        trigger.setAttribute('aria-activedescendant', option.id);
+        const top = option.offsetTop, bottom = top + option.offsetHeight;
+        if (top < el.scrollTop) el.scrollTop = top;
+        else if (bottom > el.scrollTop + el.clientHeight) el.scrollTop = bottom - el.clientHeight;
+      };
+      const commit = i => {
+        const changed = select.selectedIndex !== i;
+        select.selectedIndex = i;
+        this.closeMenu(true);
+        if (changed) select.dispatchEvent(new Event('change', {bubbles:true}));
+      };
+      // Keep focus on the combobox while the popup is open. The active option
+      // remains readable to assistive technology through aria-activedescendant.
+      el.onmousedown = e => e.preventDefault();
+      this.menu.navigate = e => {
+        if (e.key === 'Tab') {commit(active);return;}
+        if (e.key === 'Escape') {this.closeMenu(true);return;}
+        if (e.key === 'Enter' || e.key === ' ') {e.preventDefault();commit(active);return;}
+        const last = options.length - 1;
+        const navigation = {ArrowDown:(active + 1) % options.length, ArrowUp:(active + last) % options.length, Home:0, End:last};
+        if (Object.hasOwn(navigation, e.key)) {e.preventDefault();activate(navigation[e.key]);return;}
+        if (e.key.length !== 1 || e.ctrlKey || e.metaKey || e.altKey) return;
+        e.preventDefault();
+        const now = performance.now();
+        typed = (now - typedAt > 700 ? '' : typed) + e.key.toLowerCase();
+        typedAt = now;
+        for (let n = 0; n < options.length; n++) {
+          const i = (active + n + (typed.length === 1 ? 1 : 0)) % options.length;
+          const option = options[i];
+          if ((option.dataset.searchText || option.textContent).toLowerCase().startsWith(typed)) {
+            activate(i);break;
+          }
+        }
+      };
+      activate(Math.max(0, select.selectedIndex));
+    };
+    trigger.onclick = () => {if (this.menu?.anchor === trigger) this.closeMenu();else open();};
+    trigger.onkeydown = e => {
+      if (this.menu?.anchor === trigger) {this.menu.navigate(e);return;}
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {e.preventDefault();open();}
+    };
+    trigger.onblur = e => {
+      if (this.menu?.anchor === trigger && !this.menu.el.contains(e.relatedTarget)) this.closeMenu();
+    };
+  }
 }
 
-export function watchImages(root){root.querySelectorAll('.thumbnail img:not([data-watched])').forEach(img=>{img.dataset.watched='true';const box=img.closest('.thumbnail');const ready=async()=>{try{await img.decode();}catch{}if(img.naturalWidth)box.classList.add('ready');else box.classList.add('failed');};img.addEventListener('load',ready,{once:true});img.addEventListener('error',()=>box.classList.add('failed'),{once:true});if(img.complete)ready();});}
 
 export function tooltips(){const el=document.createElement('div');el.className='ui-tooltip glass';el.hidden=true;el.setAttribute('role','tooltip');document.querySelector('.world').append(el);let timer,target;const hide=()=>{clearTimeout(timer);target=null;appear(el,false,{y:3});};document.addEventListener('pointerover',e=>{if(e.pointerType==='touch')return;const b=e.target.closest('[data-tip]');if(b===target)return;hide();if(!b)return;target=b;timer=setTimeout(()=>{el.textContent=b.dataset.tip;el.hidden=false;const r=b.getBoundingClientRect(),w=el.offsetWidth;el.style.left=Math.min(innerWidth-w-12,Math.max(12,r.left+r.width/2-w/2))+'px';el.style.top=(r.top>90?r.top-el.offsetHeight-9:r.bottom+9)+'px';appear(el,true,{y:3,duration:220});},500);});document.addEventListener('pointerdown',hide);document.addEventListener('scroll',hide,true);}
 

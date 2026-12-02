@@ -1,0 +1,41 @@
+/* The focused control stays usable by keyboard after a pointer click. Only
+   navigation keys reveal its cue, so global shortcuts leave the UI quiet. */
+.world :focus {outline: none}
+
+:root:not([data-focus-input=pointer]) .world :is(button, a):focus-visible {
+  color: var(--text);
+  box-shadow: inset 0 -2px var(--accent);
+  transition-property: color, background-color, transform;
+}
+:root:not([data-focus-input=pointer]) .world .molecule:focus-visible,
+:root:not([data-focus-input=pointer]) .world [role=combobox][aria-expanded=true]:focus-visible {
+  box-shadow: none;
+}
+:root:not([data-focus-input=pointer]) .molecule:focus-visible .card-label b,
+:root:not([data-focus-input=pointer]) .sequence-list:focus-visible .sequence-letter.cursor {
+  color: var(--text);
+  text-decoration: underline var(--accent) 2px;
+  text-underline-offset: 3px;
+}
+:root:not([data-focus-input=pointer]) .choice-menu [data-active=true] {
+  box-shadow: inset 2px 0 var(--accent);
+}
+:root:not([data-focus-input=pointer]) .search:has(input:focus-visible) {
+  box-shadow: inset 0 -2px var(--accent), 0 10px 32px var(--shadow);
+}
+:root:not([data-focus-input=pointer]) .sequence-map:has(input:focus-visible) .sequence-view {
+  background: var(--active);
+  border-bottom: 2px solid var(--accent);
+}
+:root:not([data-focus-input=pointer]) .world:has(#viewer:focus-visible) #structure-id {
+  text-decoration: underline var(--accent) 2px;
+  text-underline-offset: 3px;
+}
+
+@media (forced-colors: active) {
+  :root:not([data-focus-input=pointer]) .world :is(button, a):not(.molecule):focus-visible,
+  :root:not([data-focus-input=pointer]) .search:has(input:focus-visible),
+  :root:not([data-focus-input=pointer]) .choice-menu [data-active=true] {
+    border-bottom: 2px solid Highlight;
+  }
+}

@@ -1,0 +1,190 @@
+/* The molecular readout shares the title's margin and stays outside the fitted model. */
+.structure-label #hover-label {
+  position: absolute;
+  top: calc(100% + 9px);
+  left: 0;
+  width: max-content;
+  max-width: min(540px, calc(100vw - var(--browse-width) - 100px));
+  margin: 0;
+  padding: 1px 0 1px 9px;
+  background: none;
+  border: 0;
+  border-left: 2px solid var(--accent);
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+  opacity: 1;
+  color: var(--secondary);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: normal;
+  text-shadow: 0 1px 5px var(--base);
+}
+#hover-label strong {font-weight: 570}
+#hover-label span:not(:empty)::before {content: ' / '; color: var(--quiet); padding: 0 3px}
+#selection:focus {outline: none}
+
+
+#sequence-toggle {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  align-self: stretch; padding: 0 10px; border-radius: 10px; color: var(--muted); font-size: 11px;
+  transition: background .22s, color .22s;
+}
+#sequence-toggle:hover, #sequence-toggle[aria-expanded=true] {background: var(--hover); color: var(--text)}
+
+#sequence-toggle .icon {width: 16px; height: 16px}
+
+#sequence-panel {
+  --seq-helix: color-mix(in srgb,var(--chain-color) 65%,#64978c);
+  --seq-sheet: #b99b69;
+  --seq-copper: #bb7858;
+  --seq-selection: color-mix(in srgb,var(--seq-copper) 24%,transparent);
+  --seq-rule: color-mix(in srgb,var(--muted) 23%,transparent);
+  position: relative; isolation: isolate;
+  width: min(780px, calc(100% - 70px));
+  margin: 0 0 17px; padding: 0 6px;
+}
+#sequence-panel::before {
+  content: ''; position: absolute; z-index: -1; inset: -15px -18px -8px; pointer-events: none;
+  background: var(--base); opacity: .96; border-radius: 24px; filter: blur(15px);
+}
+#sequence-panel.sequence-leaving {
+  position: fixed; top: var(--exit-top); left: var(--exit-left); width: var(--exit-width);
+  margin: 0; pointer-events: none;
+}
+.sequence-heading,.sequence-identity {
+  display: flex; align-items: center;
+}
+.sequence-heading {justify-content: space-between; gap: 10px}
+.sequence-identity {gap: 12px; min-width: 0}
+#sequence-title {
+  margin: 0; font: 500 14px/1.1 DM,sans-serif; letter-spacing: -.25px; color: var(--text);
+}
+.sequence-chain {
+  position: relative; display: inline-flex; align-items: center; max-width: 180px;
+  flex-shrink: 0;
+}
+.sequence-chain i {
+  position: absolute; z-index: 1; left: 7px; width: 6px; height: 6px; border-radius: 50%; pointer-events: none;
+  background: var(--chain-color); box-shadow: inset 0 0 0 1px #0002;
+}
+.sequence-chain .choice {
+  width: auto; min-height: 26px; display: inline-flex; align-items: center; gap: 6px;
+  margin: 0; padding: 4px 6px 4px 19px; border: 1px solid transparent; border-radius: 7px;
+  box-shadow: none; background: var(--wash); color: var(--secondary); font: 500 11px/1.3 DM, sans-serif;
+}
+.sequence-chain .choice:hover,.sequence-chain .choice[aria-expanded=true] {background: var(--hover); border-color: var(--line)}
+.sequence-chain .choice .icon {width: 11px; height: 11px; color: var(--muted)}
+.choice-menu button[data-active=true] {color: var(--text); background: var(--hover)}
+.sequence-length {flex: none; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums}
+.sequence-tick {font: 11px/1.2 ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums}
+.sequence-description {
+  color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sequence-map {
+  position: relative; display: flex; align-items: center; height: 26px; margin: 1px 0 2px;
+  user-select: none; touch-action: none;
+}
+.sequence-map[data-scrollable] {cursor: pointer}
+.sequence-map[data-grabbable] {cursor: grab}
+.sequence-map[data-dragging] {cursor: grabbing}
+.sequence-bands {display: flex; align-items: center; width: 100%; height: 6px; overflow: hidden; border-radius: 2px}
+.sequence-bands span {height: 3px}
+.sequence-bands :is(.seq-helix,.seq-sheet,.seq-missing) {height: 6px}
+.sequence-bands span {flex-basis: 0; background: var(--seq-rule)}
+.sequence-bands .seq-helix {background: var(--seq-helix)}
+.sequence-bands .seq-sheet {background: var(--seq-sheet)}
+.sequence-bands .seq-missing {
+  background: repeating-linear-gradient(115deg, transparent 0 2px, var(--muted) 2px 3px);
+}
+/* The track handles pointer scrubbing. Let the native range handle the keyboard
+   and assistive technology without moving a second thumb during a touch drag. */
+.sequence-map input {position: absolute; inset: 0; width: 100%; margin: 0; opacity: 0; pointer-events: none}
+
+.sequence-view,.sequence-range {position: absolute; pointer-events: none}
+.sequence-view {
+  height: 16px; border-radius: 4px;
+  background: color-mix(in srgb, var(--chain-color) 11%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--secondary) 65%,transparent);
+}
+.sequence-view::before, .sequence-view::after {
+  content: ''; position: absolute; top: 4px; bottom: 4px; width: 2px; border-radius: 2px;
+  background: var(--secondary);
+}
+.sequence-view::before {left: 3px}
+.sequence-view::after {right: 3px}
+.sequence-map[data-dragging] .sequence-view, .sequence-map[data-grabbable] .sequence-view {
+  box-shadow: inset 0 0 0 1px var(--text);
+  background: color-mix(in srgb,var(--chain-color) 19%,transparent);
+}
+.sequence-map[data-compact] .sequence-view::before {
+  left: 50%; top: 1px; bottom: 1px; width: 5px; transform: translateX(-50%);
+}
+.sequence-map[data-compact] .sequence-view::after, .sequence-map:not([data-scrollable]) .sequence-view::before,
+.sequence-map:not([data-scrollable]) .sequence-view::after {display: none}
+.sequence-map:not([data-scrollable]) .sequence-view {height: 12px; background: none; box-shadow: inset 0 0 0 1px var(--seq-rule)}
+.sequence-range {top: calc(50% + 4px); height: 2px; min-width: 2px; border-radius: 2px; background: var(--seq-copper)}
+.sequence-list {
+  max-height: 87px; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable;
+  overscroll-behavior: contain; scroll-behavior: auto; border-radius: 4px; user-select: none;
+}
+.sequence-rows {position: relative}
+.sequence-row {
+  position: absolute; left: 0; right: 0; height: 29px;
+  display: grid; grid-template-columns: 32px repeat(var(--groups,1),minmax(0,1fr)); gap: 9px; align-items: center;
+}
+.sequence-tick {color: var(--quiet); font-size: 10px; text-align: right; padding-right: 3px}
+.sequence-ten {display: grid; grid-template-columns: repeat(10,minmax(0,1fr)); align-items: center}
+.sequence-letter {
+  position: relative; text-align: center; height: 26px; line-height: 26px;
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-weight: 500; font-size: 14px;
+  color: var(--secondary); cursor: crosshair; touch-action: none;
+}
+.sequence-letter.unresolved {color: var(--quiet); text-decoration: underline dotted; text-underline-offset: 3px}
+.sequence-letter.under-pointer {
+  border-radius: 4px; background: var(--hover); box-shadow: inset 0 -1px var(--accent); color: var(--text);
+}
+.sequence-letter[aria-selected=true] {
+  background: var(--seq-selection); box-shadow: inset 0 -1.5px var(--seq-copper); color: var(--text);
+}
+.sequence-letter.structure-pick {background: var(--seq-selection); color: var(--text); border-radius: 4px}
+.sequence-letter[aria-selected=true].unresolved {
+  background: repeating-linear-gradient(115deg,var(--seq-selection) 0 3px,color-mix(in srgb,var(--seq-selection) 70%,var(--panel)) 3px 5px);
+}
+.sequence-letter.range-start {border-radius: 5px 0 0 5px}
+.sequence-letter.range-end {border-radius: 0 5px 5px 0}
+.sequence-letter.range-start.range-end {border-radius: 5px}
+.sequence-sr {position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap}
+@media (max-width: 1000px) {
+  #sequence-toggle {padding: 0 8px}
+  #sequence-panel {width: calc(100% - 44px)}
+}
+@media (min-width: 681px) and (max-width: 850px) {
+  #sequence-toggle span {display: none}
+}
+@media (max-width: 680px) {
+  .sequence-open .scene-bottom {--dock-bottom: 12px; bottom: calc(var(--dock-bottom) + var(--safe-bottom))}
+  .sequence-open:not(.immersive) :is(.results-scroll,.search-meta,.discovery-foot,#search-hint,.discovery-shield) {visibility: hidden}
+  .sequence-open .scene-bottom {z-index: 6}
+  #sequence-toggle {min-width: 41px; flex-direction: column; gap: 3px; padding: 0 3px; font-size: 9px; line-height: 1.2}
+  #sequence-toggle .icon {width: 17px; height: 17px}
+  #sequence-panel {width: 100%; padding: 0 7px; margin-bottom: 8px}
+  .sequence-identity {gap: 6px}
+  .sequence-row {grid-template-columns: 25px repeat(var(--groups,1),minmax(0,1fr)); gap: 6px}
+  .sequence-description,.sequence-length {font-size: 10px}
+  .sequence-chain .choice {min-height: 32px}
+  .structure-label #hover-label {max-width: calc(100vw - 50px)}
+}
+@media (max-width: 360px) {
+  .control-dock .icon-button,.representations button,#sequence-toggle {min-width: 36px; width: 36px; padding-inline: 2px}
+  .control-dock .divider {margin-inline: 0}
+}
+@media (max-height: 670px) {
+  #sequence-panel {margin-bottom: 9px}
+  .sequence-map {margin-bottom: 1px; height: 24px}
+}
+@media (max-height: 450px) {
+  #sequence-panel {margin-bottom: 5px}
+  .sequence-description {font-size: 10px}
+  .sequence-list {max-height: 58px}
+}

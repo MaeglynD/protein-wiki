@@ -64,28 +64,28 @@ html,body{background:var(--base);color:var(--text)}
 .search input,h1,.popover-heading,.empty-state b{color:var(--text)}
 .search input::placeholder,.search>.icon,.search-meta,.search-meta button,.structure-label #structure-meta,#structure-id,.card-label>span,.icon-button,.representations button,.popover label,.inspector-facts,.popover dt,.scientific-note,.part-section small,.utility-actions button,.source-link,.selection-actions,#context-bar button,#clear-selection,.discovery-foot,.empty-state,.fetching,#search-hint{color:var(--muted)}
 .card-label b,.entry-title,.popover dd,.part-section>span,.chain-list button,.ligand-list button,#selection-text,#context-bar,.choice-menu button{color:var(--secondary)}
-.selected .card-label b,.molecule:hover .card-label b,.representations button:hover,.representations button.active,.search-meta button:hover,.search-meta button[aria-expanded=true],.icon-button:hover,.popover-heading button:hover,.choice-menu button:hover,.choice-menu button:focus-visible{color:var(--text)}
+.selected .card-label b,.molecule:hover .card-label b,.representations button:hover,.representations button.active,.search-meta button:hover,.search-meta button[aria-expanded=true],.icon-button:hover,.popover-heading button:hover,.choice-menu button:hover{color:var(--text)}
 .card-label i,.end-results,.search kbd{color:var(--quiet)}
 #structure-details>.icon,.popover-heading button,.choice .icon{color:var(--quiet)}
 #structure-details:hover>.icon,.choice[aria-expanded=true] .icon,.choice-menu button .icon{color:var(--accent)}
 .selected-dot{background:var(--accent);box-shadow:0 0 9px var(--accent)}
 .representations button.active{background:var(--active);box-shadow:inset 0 1px 0 var(--edge),0 3px 8px color-mix(in srgb,var(--shadow) 35%,transparent)}
 .divider{background:var(--line)}
-.icon-button:hover,.search-meta button:hover,.search-meta button[aria-expanded=true],.popover-heading button:hover,.choice-menu button:hover,.choice-menu button:focus-visible,.chain-list button:hover,.ligand-list button:hover{background:var(--hover)}
+.icon-button:hover,.search-meta button:hover,.search-meta button[aria-expanded=true],.popover-heading button:hover,.choice-menu button:hover,.chain-list button:hover,.ligand-list button:hover{background:var(--hover)}
 .browse-toggle .icon-button:hover{background:var(--surface-raised);border-color:var(--line);color:var(--text)}
 .thumbnail{background:radial-gradient(ellipse at 50% 60%,var(--wash),transparent 72%)}
 .thumbnail:before{background:radial-gradient(ellipse,var(--hover),transparent 70%)}
 .thumbnail img{filter:var(--local-filter)}
-.molecule:hover .thumbnail.ready img,.molecule:focus-visible .thumbnail.ready img{filter:var(--local-hover)}
-.molecule:hover .thumbnail,.molecule:focus-visible .thumbnail,.molecule.selected .thumbnail{background-color:var(--wash);border-color:var(--line);box-shadow:inset 0 0 24px var(--wash)}
+.molecule:hover .thumbnail.ready img{filter:var(--local-hover)}
+.molecule:hover .thumbnail,.molecule.selected .thumbnail{background-color:var(--wash);border-color:var(--line);box-shadow:inset 0 0 24px var(--wash)}
 .molecule .thumbnail.remote{background:var(--base)}
-.thumbnail.remote img,.molecule:hover .thumbnail.remote img,.molecule:focus-visible .thumbnail.remote img{filter:var(--preview-filter);mix-blend-mode:var(--preview-blend)}
+.thumbnail.remote img,.molecule:hover .thumbnail.remote img{filter:var(--preview-filter);mix-blend-mode:var(--preview-blend)}
 .load-layer img.remote{filter:var(--preview-filter);mix-blend-mode:var(--preview-blend)}
 .choice{background:linear-gradient(135deg,var(--wash),transparent);color:var(--text);border-color:var(--line)}
 .choice:hover,.choice[aria-expanded=true]{background:var(--wash);border-color:color-mix(in srgb,var(--accent) 35%,transparent);box-shadow:0 0 0 3px var(--wash)}
 .choice-menu button[aria-selected=true]{color:var(--text);background:var(--wash)}
 .chain-list button,.ligand-list button,.search kbd{border-color:var(--line)}
-.search:focus-within{border-color:color-mix(in srgb,var(--accent) 40%,transparent);box-shadow:0 0 0 4px var(--wash),0 10px 36px var(--shadow)}
+.search:focus-within{border-color:color-mix(in srgb,var(--accent) 40%,transparent);box-shadow:0 10px 36px var(--shadow)}
 .search:after{background:linear-gradient(90deg,transparent,var(--accent),transparent)}
 #filter-count{background:var(--active);color:var(--text)}
 .loading-copy{background:radial-gradient(ellipse,var(--base) 15%,color-mix(in srgb,var(--base) 83%,transparent) 45%,transparent 76%)}
@@ -94,7 +94,7 @@ html,body{background:var(--base);color:var(--text)}
 #retry-load,.empty-state button,#load-more{color:var(--secondary);background:var(--hover);border-color:var(--line)}
 .spinner{border-color:var(--line);border-top-color:var(--accent)}
 .skeleton i{background:radial-gradient(ellipse,var(--wash),transparent 65%)}.skeleton span{background:var(--wash)}
-button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,.molecule:focus-visible{outline-color:var(--accent)}
+
 ::-webkit-scrollbar-thumb{background:color-mix(in srgb,var(--muted) 30%,transparent)}
 ::selection{background:var(--accent);color:var(--base)}
 @media(max-width:680px){

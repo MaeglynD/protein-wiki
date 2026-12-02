@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {stageFrame,fitRadius} from '../src/camera-frame.js';
+import {stageFrame,fitRadius,projectedBounds,projectedScale} from '../src/camera-frame.js';
 import {catalog} from '../src/catalog.js';
 import {existsSync} from 'node:fs';
 for(const [width,height,left,top,bottom] of [[320,568,0,144,344],[390,844,0,162,546],[430,932,0,162,634],[844,390,206,90,300],[1440,900,344,158,800]]){
@@ -13,6 +13,23 @@ for(const [width,height,left,top,bottom] of [[320,568,0,144,344],[390,844,0,162,
 }
 const malformed=stageFrame({width:320,height:240,top:190,bottom:100});
 assert(Number.isFinite(malformed.offset)&&malformed.diameter>0);
+const points=[[0,0,0],[4,8,12],[30,50,80]];
+const unit={
+ kind:0,elements:[0,1,2],polymerElements:[0,1],nucleotideElements:[],
+ conformation:{position(index,p){const [x,y,z]=points[index];p[0]=x+100;p[1]=y;p[2]=z}}
+};
+const assembly={units:[unit]};
+const bounds=projectedBounds([{structure:assembly,cartoon:true,padding:2}], [0,1,0],[-1,0,0],[0,0,1]);
+assert.deepEqual(bounds,{width:12,height:8,depth:16,center:[102,4,6]});
+const atoms=projectedBounds([{structure:assembly,padding:2}], [0,1,0],[-1,0,0],[0,0,1]);
+assert.deepEqual(atoms,{width:54,height:34,depth:84,center:[115,25,40]});
+for(const [width,height] of [[100,25],[20,90],[55,55]]){
+ for(const frame of [stageFrame({width:1100,height:800,left:300,top:170,bottom:500}),stageFrame({width:390,height:844,top:140,bottom:540})]){
+  const scale=projectedScale({width,height},frame);
+  assert(Math.abs(Math.max(width/scale/frame.fitWidth,height/scale/frame.fitHeight)-1)<1e-9);
+  assert(width/scale<=frame.fitWidth+.001 && height/scale<=frame.fitHeight+.001);
+ }
+}
 assert.equal(new Set(catalog.map(m=>m.id)).size,catalog.length);
 for(const m of catalog){
  assert(existsSync(new URL('../public/structures/'+m.id+'.bcif',import.meta.url)),'missing coordinates '+m.id);
