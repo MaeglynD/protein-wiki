@@ -81,7 +81,10 @@
 .sequence-length {flex: none; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums}
 #sequence-panel[data-empty] :is(.sequence-chain,.sequence-description,.sequence-map,.sequence-list) {visibility: hidden}
 #sequence-panel[data-empty][aria-busy=false] :is(.sequence-map,.sequence-list) {display: none}
-.sequence-header-action {display: grid; flex: none; align-items: center; justify-items: end}
+.sequence-header-action {
+  display: grid; flex: none; align-items: center; justify-items: end;
+  -webkit-user-select: none; user-select: none;
+}
 .sequence-header-action > * {grid-area: 1 / 1}
 .sequence-actions {display: flex; align-items: center; gap: 3px}
 .sequence-actions[aria-hidden=true],.sequence-length[aria-hidden=true] {visibility: hidden}
