@@ -135,20 +135,17 @@ export class SequencePanel {
     this.resize.observe(this.list);
   }
 
-  setData(chains) {
-    this.setOpen(false);
+  setData(chains, emptyMessage = 'No sequence available') {
+    this.endDrag();
     this.chains = chains || [];
     this.chain = null;
     this.range = null;
+    this.anchor = null;
     this.pick = null;
     this.picked = null;
-    // Keep the departing chain visible until the sheet has faded out.
-    this.pendingOptions = !!this.transition;
-    if (!this.pendingOptions) this.updateChainOptions();
-  }
-
-  updateChainOptions() {
-    this.pendingOptions = false;
+    this.hover = null;
+    this.panel.setAttribute('aria-busy', String(chains == null));
+    this.panel.toggleAttribute('data-empty', !this.chains.length);
     const ids = new Map();
     for (const chain of this.chains) ids.set(chain.chainId, (ids.get(chain.chainId) || 0) + 1);
     this.select.replaceChildren(...this.chains.map(chain => {
@@ -158,13 +155,43 @@ export class SequencePanel {
       option.dataset.searchText = chain.chainId;
       return option;
     }));
-    if (this.chains.length) this.showChain(this.chains[0]);
-    else this.select.syncChoice?.();
+    if (this.chains.length) {
+      this.showChain(this.chains[0]);
+    } else {
+      this.select.syncChoice?.();
+      this.rows.replaceChildren();
+      // Retain the outgoing row height while loading so the dock stays in place.
+      if (chains != null) this.rows.style.removeProperty('height');
+      this.bands.replaceChildren();
+      this.list.removeAttribute('aria-activedescendant');
+      this.track.removeAttribute('data-scrollable');
+      this.panel.querySelector('.sequence-description').textContent = '';
+      this.announcement.textContent = '';
+      this.countLabel.textContent = chains == null ? 'Loading sequence…' : emptyMessage;
+      this.refresh();
+    }
+    this.setEnabled(this.enabled);
+  }
+
+  setEnabled(enabled) {
+    this.enabled = enabled;
+    this.toggle.disabled = !this.open && !enabled;
+    this.panel.inert = !this.open || (!!this.chain && !enabled);
+  }
+
+  setBrowsing(browsing) {
+    this.browsing = browsing;
+    this.updateVisibility();
   }
 
   setOpen(open, focus = false, animate = true) {
-    if (open && !this.chains.length) return;
-    if (open && this.pendingOptions) this.updateChainOptions();
+    this.wantsOpen = open;
+    this.browsing = false;
+    this.updateVisibility(focus, animate);
+  }
+
+  updateVisibility(focus = false, animate = true) {
+    const open = !!this.wantsOpen && !this.browsing;
     if (open === !!this.open) return;
     this.open = open;
     this.endDrag();
@@ -177,10 +204,10 @@ export class SequencePanel {
     if (!open && (focus || panel.contains(document.activeElement))) this.toggle.focus({preventScroll:true});
     panel.classList.toggle('sequence-leaving', !open && animate);
     panel.hidden = !open && !animate;
-    panel.inert = !open;
+    this.setEnabled(this.enabled);
     this.toggle.setAttribute('aria-expanded', String(open));
     panel.closest('.world').classList.toggle('sequence-open', open);
-    if (open) {
+    if (open && this.chain) {
       this.layout();
       this.revealPick();
       if (focus) this.list.focus({preventScroll:true});
@@ -214,7 +241,6 @@ export class SequencePanel {
         panel.classList.remove('sequence-leaving');
         this.transition = null;
         motion.cancel();
-        if (this.pendingOptions) this.updateChainOptions();
       }).catch(() => {});
     } else {
       this.transition?.cancel();
@@ -416,9 +442,8 @@ export class SequencePanel {
   }
 
   refresh() {
-    if (!this.chain) return;
     this.markCells();
-    const range = this.selectionBounds, residues = this.chain.residues;
+    const range = this.selectionBounds;
     const indicator = this.panel.querySelector('.sequence-range');
     indicator.hidden = !range;
     const focusedAction = this.actions.contains(document.activeElement) ? document.activeElement : null;
@@ -426,6 +451,7 @@ export class SequencePanel {
     this.actions.setAttribute('aria-hidden', String(!range));
     this.countLabel.setAttribute('aria-hidden', String(!!range));
     if (range) {
+      const residues = this.chain.residues;
       const [start, end] = range, size = end - start + 1;
       indicator.style.left = (100 * start / residues.length) + '%';
       indicator.style.width = (100 * size / residues.length) + '%';
@@ -438,7 +464,7 @@ export class SequencePanel {
       this.focusButton.setAttribute('aria-label', `Focus ${target}`);
       this.isolateButton.setAttribute('aria-label', `Isolate ${target}`);
     }
-    if (focusedAction && this.open && (!range || focusedAction.disabled)) this.list.focus({preventScroll:true});
+    if (focusedAction && this.open && this.chain && (!range || focusedAction.disabled)) this.list.focus({preventScroll:true});
   }
 
   announceSelection() {

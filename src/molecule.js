@@ -221,7 +221,7 @@ export class MolecularStage {
     this.plugin.canvas3d.requestDraw();
   }
   serialize(fn){const run=this.queue.then(fn,fn);this.queue=run.catch(()=>{});return run;}
-  async load(item,representation=item.representation||'cartoon',colorMode=item.colorMode||'chain-id',buffer,signal){
+  async load(item,representation=item.representation||'cartoon',colorMode=item.colorMode||'chain-id',buffer,signal,onSequences){
     this.clearLayoutFlight();
     this.isolationVersion++;
     const assertCurrent=()=>{if(signal?.aborted)throw new DOMException('Structure changed','AbortError');};
@@ -245,6 +245,8 @@ export class MolecularStage {
         const s=this.structure.obj.data;
         this.readChains(s);
         this.sequenceModel = new SequenceModel(s, new Map(this.chains.map(c => [c.id, c.color])));
+        // Fit the incoming molecule with its own sequence panel height.
+        onSequences?.(this.sequenceModel.rows);
         const sphere=s.boundary.sphere;
         const frame=this.frame();
         this.resizeViewport();

@@ -60,7 +60,7 @@ function syncMobileControls(){
  $('.display-launcher').hidden=mobileLayout.matches;
  if(layers.current)layers.position();
 }
-mobileLayout.addEventListener('change',()=>{layers.close();syncMobileControls();});syncMobileControls();
+mobileLayout.addEventListener('change',()=>{layers.close();if(!mobileLayout.matches)sequence.setBrowsing(false);syncMobileControls();});syncMobileControls();
 let keyboardBaseline=innerHeight;
 function syncKeyboard(){
  const viewport=window.visualViewport,world=$('.world');
@@ -74,7 +74,7 @@ function syncKeyboard(){
 }
 window.visualViewport?.addEventListener('resize',syncKeyboard);
 $('#search').addEventListener('focus',()=>{
- if(mobileLayout.matches){layers.close();sequence.setOpen(false);}
+ if(mobileLayout.matches){layers.close();sequence.setBrowsing(true);}
  keyboardBaseline=innerHeight;syncKeyboard();
 });$('#search').addEventListener('blur',syncKeyboard);
 
@@ -95,8 +95,7 @@ function updateControls(){
   button.disabled=!state.loaded;
  }
  for(const id of ['#parts','#fit'])$(id).disabled=unavailable;
- $('#sequence-toggle').disabled=unavailable||!state.stats?.sequences?.length;
- $('#sequence-panel').inert=unavailable||!sequence.open;
+ sequence.setEnabled(!unavailable && !!state.stats?.sequences?.length);
 }
 function methodName(m){return m==='X-RAY DIFFRACTION'?'X-ray':m==='ELECTRON MICROSCOPY'?'Cryo-EM / EM':m==='SOLUTION NMR'?'Solution NMR':m||'Experimental';}
 let labelAnimation,pendingTitle;
@@ -178,7 +177,8 @@ async function loadMolecule(m,{rep=m.representation||'cartoon',color=m.colorMode
  loadAbort=new AbortController();
  const signal=loadAbort.signal,world=$('.world'),viewer=$('#viewer');
  layers.close();
- sequence.setData([]);
+ sequence.setData(null);
+ sequence.setBrowsing(false);
  canHover=false;
  Object.assign(state,{item:m,rep,color,loading:true,loaded:false,stats:null});
  world.classList.add('loading');
@@ -198,9 +198,9 @@ async function loadMolecule(m,{rep=m.representation||'cartoon',color=m.colorMode
      fade?.finished.catch(()=>{})
    ]);
    if(signal.aborted)return;
-   const stats=await renderer.load(m,rep,color,buffer,signal);
+   const stats=await renderer.load(m,rep,color,buffer,signal,chains=>sequence.setData(chains));
    if(signal.aborted)return;
-   state.stats=stats;sequence.setData(stats.sequences);
+   state.stats=stats;
    state.loaded=true;state.loading=false;
    if(camera&&validCamera(camera))renderer.plugin.managers.camera.setSnapshot(camera,0);
    world.classList.remove('loading');
@@ -215,6 +215,7 @@ async function loadMolecule(m,{rep=m.representation||'cartoon',color=m.colorMode
    if(signal.aborted)return;
    console.error(e);forgetCoordinates(m.id);
    state.loading=false;viewer.setAttribute('aria-busy','false');
+   sequence.setData([], 'Sequence unavailable');
    world.classList.add('load-error');$('#retry-load').hidden=false;
    setProgress(e.message.includes('WebGL')?'WebGL is unavailable in this browser.':'This structure could not load.',0);
    updateControls();
@@ -256,7 +257,14 @@ $('#clear-search').onclick=()=>{state.query='';$('#search').value='';$('#search'
 $('#filters-toggle').onclick=()=>layers.toggle($('#filters'),$('.search-meta'),'below');
 $('#reset-filters').onclick=()=>{resetFilters();runSearch();};
 for(const k of ['kind','organism','method','sort'])$('#'+k).onchange=e=>{state[k]=e.target.value;runSearch();};
-$('#results').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(!b)return;const m=state.results.find(m=>m.id===b.dataset.id);if(m&&(!state.loaded||m.id!==state.item.id)){$('#search').blur();loadMolecule(m);}});
+$('#results').addEventListener('click',e=>{
+ const card=e.target.closest('[data-id]');
+ const item=card&&state.results.find(m=>m.id===card.dataset.id);
+ if(!item)return;
+ $('#search').blur();
+ if(!state.loaded||item.id!==state.item.id)loadMolecule(item);
+ else sequence.setBrowsing(false);
+});
 $('#results-tail').addEventListener('click',e=>{if(e.target.closest('#load-more'))runSearch(true);if(e.target.closest('#retry-search'))runSearch();if(e.target.closest('#reset-search')){state.query='';$('#search').value='';resetFilters();runSearch();}});
 let appearanceGeneration;
 async function changeAppearance(kind,value){
@@ -303,7 +311,7 @@ document.addEventListener('click',e=>{if(e.target.closest('[data-close]'))layers
 document.addEventListener('keydown',e=>{const editing=e.target.matches('input,select,textarea,[role=combobox],[role=option]');if(e.key==='Escape'){
   if(e.repeat)return;
   e.preventDefault();
-  layers.close(true);$('#search').blur();canHover=false;clearHover();
+  layers.close(true);$('#search').blur();sequence.setBrowsing(false);canHover=false;clearHover();
   sequence.endDrag();sequence.preview(null);
   clearTimeout(toastTimer);$('.toast').classList.remove('visible');
   if(state.loaded)action(async()=>{
