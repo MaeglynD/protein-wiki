@@ -12,9 +12,18 @@
 .display-launcher{position:absolute;right:30px;bottom:30px;z-index:6;transition:bottom .75s var(--motion)}
 .display-launcher .icon-button{width:49px;height:49px;border-radius:15px;border:1px solid var(--line);backdrop-filter:blur(26px);box-shadow:0 12px 40px #0004,inset 0 1px 0 #ffffff0b}
 .display-launcher .icon-button[aria-expanded=true]{color:var(--text);background:var(--surface-raised)}
-#selection{width:278px;padding:15px;overflow:auto}
-.selection-actions{gap:6px;margin-top:11px}
-.selection-actions button{padding:8px 10px;border-radius:8px;transition:background .25s,color .25s;white-space:nowrap}
+#selection {
+ width:max-content; max-width:min(19rem,var(--selection-space,calc(100vw - 24px)));
+ padding:8px 10px; border-radius:12px; overflow:auto; overscroll-behavior:contain;
+}
+#selection.glass {box-shadow:0 8px 26px var(--shadow),inset 0 1px 0 var(--edge)}
+#selection>div:first-child {gap:7px; align-items:center}
+#selection-text {min-width:0; overflow-wrap:anywhere; font-size:11.5px; line-height:1.45}
+#selection-text::first-line {font-weight:550}
+#clear-selection {display:grid; place-items:center; flex:none; width:24px; height:24px; margin:-3px -3px -3px 0; border-radius:6px}
+#clear-selection:hover {color:var(--text); background:var(--hover)}
+.selection-actions {gap:3px; margin-top:5px; flex-wrap:wrap}
+.selection-actions button{min-height:26px; padding:4px 6px; font-size:10.5px; line-height:1.3; border-radius:6px; transition:background .25s,color .25s; white-space:nowrap}
 .selection-actions button:hover{background:var(--hover);color:var(--text)}
 .selection-actions button:first-child{background:var(--wash)}
 /* Fade JPEG preview edges into the stage; no rectangular failure-state image. */
@@ -28,7 +37,6 @@
  .display-launcher .icon-button{width:44px;height:45px;border-radius:13px}
  .scene-bottom{right:60px;left:8px}
  .immersive .display-launcher{bottom:28px}
- #selection{width:278px;padding:15px}
 }
 
 /* Match the outer breathing room without narrowing the molecular cards. */

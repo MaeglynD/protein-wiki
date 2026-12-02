@@ -77,7 +77,23 @@ export class MolecularStage {
     const controlsTop=dockTop-(controls.offsetHeight-dock.height);
     const panelTop=mobile&&immersive&&world.classList.contains('inspector-open')?parseFloat(document.querySelector('#inspector').style.top)-12:controlsTop;
     const frame=stageFrame({width:world.clientWidth,height:world.clientHeight,left,top:title.bottom+(mobile?20:35),bottom:Math.min(controlsTop,panelTop)-20});
-    world.style.setProperty('--stage-offset',frame.offset+'px');
+    if(frame.offset!==this.stageOffset){
+      const wrap=this.el.parentElement;
+      const currentY=wrap.getBoundingClientRect().top-world.getBoundingClientRect().top;
+      this.stageOffset=frame.offset;
+      world.style.setProperty('--stage-offset',frame.offset+'px');
+      // The canvas follows the orbital centre. Extend both edges equally so
+      // pixels behind the controls still render and have real pick coordinates.
+      const setMargin=px=>this.el.style.setProperty('--canvas-margin',px+'px');
+      const margin=Math.max(frame.canvasMargin,Math.ceil(Math.abs(currentY)));
+      setMargin(margin);
+      if(margin>frame.canvasMargin){
+        // Keep both ends of the slide covered with a single WebGL resize.
+        const slide=wrap.getAnimations().find(a=>a.transitionProperty==='transform');
+        if(slide)slide.finished.then(()=>{if(this.stageOffset===frame.offset)setMargin(frame.canvasMargin);},()=>{});
+        else setMargin(frame.canvasMargin);
+      }
+    }
     return frame;
   }
   viewBounds(snapshot){
@@ -112,8 +128,8 @@ export class MolecularStage {
     if(!this.plugin?.canvas3d)return;
     cancelAnimationFrame(this.resizeFrame);
     this.resizeFrame=requestAnimationFrame(()=>{
-      this.plugin.handleResize();this.plugin.canvas3d.handleResize();
       const frame=this.frame();
+      this.plugin.handleResize();this.plugin.canvas3d.handleResize();
       if(this.busy){this.queue.then(()=>this.reframe());return;}
       if(!this.structure?.obj||!this.initialCamera)return;
       const camera=this.plugin.canvas3d.camera,previous=this.fitLayout,canvasHeight=this.el.clientHeight;
@@ -175,8 +191,8 @@ export class MolecularStage {
         this.readChains(s);
         this.sequenceModel = new SequenceModel(s, new Map(this.chains.map(c => [c.id, c.color])));
         const sphere=s.boundary.sphere;
-        this.plugin.handleResize();this.plugin.canvas3d.handleResize();
         const frame=this.frame();
+        this.plugin.handleResize();this.plugin.canvas3d.handleResize();
         const focus=this.plugin.canvas3d.camera.getFocus(sphere.center,sphere.radius);
         const {rotation}=structureLayingTransform([s]);
         const oriented=changeCameraRotation(focus,rotation);
@@ -246,7 +262,11 @@ export class MolecularStage {
     const camera=this.plugin.canvas3d.camera,target=this.plugin.managers.camera.getFocusLociBase(loci,{minRadius:7,extraRadius:5});
     if(target){this.focused=true;const frame=this.frame();const radius=fitRadius(target.radius,this.el.clientWidth,this.el.clientHeight,frame.diameter);this.flyTo(camera.getFocus(target.target,radius));}
   }
-  focusSelected(){if(this.selected)this.focusLoci(this.selected);}
+  focusSelected(){
+    if(this.busy || !this.selected)return false;
+    this.focusLoci(this.selected);
+    return true;
+  }
   clearSelection(){
     const hadSelection=!!(this.selected||this.sequenceRange);
     this.selected=null;
@@ -258,9 +278,10 @@ export class MolecularStage {
   selectSequenceRange(key,start,end=start){
     if(this.busy || !this.sequenceModel?.byKey.has(key))return false;
     this.stopMeasurement();
-    this.selected=null;
+    if(this.selected && !this.sequenceRange)this.onSelect(null);
     this.sequenceRange={key,start,end};
     const loci=this.sequenceModel.loci(key,start,end);
+    this.selected=loci;
     if(loci)this.plugin.managers.interactivity.lociSelects.selectOnly({loci},false);
     else this.plugin.managers.interactivity.lociSelects.deselectAll();
     return true;

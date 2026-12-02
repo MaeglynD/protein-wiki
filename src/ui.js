@@ -35,7 +35,7 @@ export class Layers {
     const anchor={point,contains:()=>false,setAttribute:()=>{},focus:()=>document.querySelector('#viewer').focus({preventScroll:true}),getBoundingClientRect:()=>({left:point.x,right:point.x,top:point.y,bottom:point.y,width:0,height:0})};
     this.open(el,anchor,'point');
   }
-  open(el,anchor,side='below'){this.close();document.querySelector('.world').append(el);this.current={el,anchor,side};anchor.setAttribute('aria-expanded','true');document.querySelector(({filters:'#filters-toggle',inspector:'#parts',details:'#structure-details'})[el.id]||'#no-controller')?.setAttribute('aria-expanded','true');el.setAttribute('role','dialog');el.hidden=false;this.place(this.current);this.ro.observe(el);appear(el,true,{y:side==='above'?10:-8});document.querySelector('.world').classList.add('layer-open');document.querySelector('.world').classList.toggle('inspector-open',el.id==='inspector');this.onLayout();el.setAttribute('aria-label',({filters:'Filter structures',inspector:'Structure controls',details:'Structure information',selection:'Selected atom'})[el.id]||'Options');if(side==='point'||innerWidth<=680){el.tabIndex=-1;el.focus({preventScroll:true});}else(el.querySelector('.choice')||el.querySelector('.selection-actions button')||el.querySelector('button,a'))?.focus({preventScroll:true});}
+  open(el,anchor,side='below'){this.close();document.querySelector('.world').append(el);this.current={el,anchor,side};anchor.setAttribute('aria-expanded','true');document.querySelector(({filters:'#filters-toggle',inspector:'#parts',details:'#structure-details'})[el.id]||'#no-controller')?.setAttribute('aria-expanded','true');el.setAttribute('role','dialog');el.hidden=false;this.place(this.current);this.ro.observe(el);appear(el,true,{y:side==='above'?10:-8});document.querySelector('.world').classList.add('layer-open');document.querySelector('.world').classList.toggle('inspector-open',el.id==='inspector');this.onLayout();el.setAttribute('aria-label',({filters:'Filter structures',inspector:'Structure controls',details:'Structure information',selection:el.id==='selection' && el.querySelector('.selection-actions').hidden?'Distance measurement':'Structure selection'})[el.id]||'Options');if(side==='point'||innerWidth<=680){el.tabIndex=-1;el.focus({preventScroll:true});}else(el.querySelector('.choice')||el.querySelector('.selection-actions button')||el.querySelector('button,a'))?.focus({preventScroll:true});}
   close(focus=false){this.closeMenu();if(!this.current)return;const {el,anchor}=this.current;this.current=null;this.ro.unobserve(el);anchor.setAttribute('aria-expanded','false');document.querySelector(({filters:'#filters-toggle',inspector:'#parts',details:'#structure-details'})[el.id]||'#no-controller')?.setAttribute('aria-expanded','false');appear(el,false);document.querySelector('.world').classList.remove('layer-open','inspector-open');this.onLayout();if(focus)(document.querySelector(({filters:'#filters-toggle',inspector:'#parts',details:'#structure-details',selection:'#viewer'})[el.id]||'#no-controller')||anchor).focus({preventScroll:true});}
   place({el,anchor,side}){
     if(el.classList.contains('choice-menu')){this.placeMenu(el,anchor);return;}
@@ -54,18 +54,22 @@ export class Layers {
     const rail=document.querySelector('.discovery').getBoundingClientRect();
     const title=document.querySelector('.structure-label').getBoundingClientRect();
     const dock=document.querySelector('.scene-bottom').getBoundingClientRect();
-    const left=mobile||immersive?16:rail.right+28,right=innerWidth-16;
-    const top=Math.min(title.bottom+18,innerHeight*.36),bottom=dock.top-14;
-    const width=Math.min(278,right-left);
-    el.style.width=width+'px';el.style.maxHeight=Math.max(100,bottom-top)+'px';
-    const height=Math.min(el.scrollHeight,parseFloat(el.style.maxHeight));
-    let x=point.x+18;
-    if(x+width>right)x=point.x-width-18;
-    x=Math.max(left,Math.min(right-width,x));
-    let y=point.y-height-14;
-    if(y<top)y=point.y+18;
-    y=Math.max(top,Math.min(bottom-height,y));
-    Object.assign(el.style,{position:'fixed',left:x+'px',top:y+'px',right:'auto',bottom:'auto',transformOrigin:(point.x<x?'left':'right')+' '+(point.y<y?'top':'bottom')});
+    const margin=12, gap=12;
+    const left=mobile||immersive?margin:rail.right+18, right=innerWidth-margin;
+    const minimumHeight=mobile?106:78;
+    const bottom=Math.min(innerHeight-margin,Math.max(margin+minimumHeight,dock.top-gap));
+    const top=Math.max(margin,Math.min(title.bottom+gap,bottom-minimumHeight));
+    el.style.setProperty('--selection-space',(right-left)+'px');
+    el.style.maxHeight=(bottom-top)+'px';
+    // offset dimensions include borders and ignore the entry animation's scale.
+    const width=el.offsetWidth, height=el.offsetHeight;
+    const roomRight=right-point.x-gap, roomLeft=point.x-left-gap;
+    const roomAbove=point.y-top-gap, roomBelow=bottom-point.y-gap;
+    const toRight=roomRight>=width || (roomLeft<width && roomRight>=roomLeft);
+    const above=roomAbove>=height || (roomBelow<height && roomAbove>=roomBelow);
+    const x=Math.max(left,Math.min(right-width,toRight?point.x+gap:point.x-gap-width));
+    const y=Math.max(top,Math.min(bottom-height,above?point.y-gap-height:point.y+gap));
+    Object.assign(el.style,{left:x+'px',top:y+'px',right:'auto',bottom:'auto',transformOrigin:(toRight?'left':'right')+' '+(above?'bottom':'top')});
   }
   position(){if(this.current)this.place(this.current);if(this.menu)this.place(this.menu);}
   placeMenu(el, anchor) {

@@ -24,8 +24,8 @@
   box-shadow: inset 0 -2px var(--accent), 0 10px 32px var(--shadow);
 }
 :root:not([data-focus-input=pointer]) .sequence-map:has(input:focus-visible) .sequence-view {
-  background: var(--active);
-  border-bottom: 2px solid var(--accent);
+  background: var(--seq-selection);
+  border-bottom: 2px solid var(--seq-copper);
 }
 :root:not([data-focus-input=pointer]) .world:has(#viewer:focus-visible) #structure-id {
   text-decoration: underline var(--accent) 2px;

@@ -13,6 +13,14 @@ for(const [width,height,left,top,bottom] of [[320,568,0,144,344],[390,844,0,162,
 }
 const malformed=stageFrame({width:320,height:240,top:190,bottom:100});
 assert(Number.isFinite(malformed.offset)&&malformed.diameter>0);
+// A sequence panel can move the rotation centre up, and a tall title can move
+// it down. Zoomed bonds must still have a drawable pixel at either screen edge.
+for(const [top,bottom] of [[125,625],[300,893],[70.5,730]]){
+ const height=900,frame=stageFrame({width:1500,height,left:330,top,bottom});
+ const canvasTop=frame.offset-frame.canvasMargin,canvasHeight=height+2*frame.canvasMargin;
+ assert(canvasTop<=0 && canvasTop+canvasHeight>=height);
+ assert.equal(canvasTop+canvasHeight/2,(top+bottom)/2);
+}
 const points=[[0,0,0],[4,8,12],[30,50,80]];
 const unit={
  kind:0,elements:[0,1,2],polymerElements:[0,1],nucleotideElements:[],

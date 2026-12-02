@@ -1,4 +1,5 @@
 import {hasKeyboardFocus} from './ui.js';
+import {icon} from './icons.js';
 
 const rowHeight = 29;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
@@ -52,13 +53,15 @@ export class SequencePanel {
           <div class="sequence-chain"><i aria-hidden="true"></i><select id="sequence-chain" aria-label="Sequence chain"></select></div>
           <div class="sequence-description"></div>
         </div>
-        <span class="sequence-length"></span>
+        <div class="sequence-header-action"><span class="sequence-length"></span>
+          <button type="button" class="sequence-focus" hidden>${icon('focus')}<span>Focus</span></button>
+        </div>
       </div>
       <div class="sequence-map"><div class="sequence-bands" aria-hidden="true"></div><i class="sequence-range" aria-hidden="true"></i><i class="sequence-view" aria-hidden="true"></i>
         <input type="range" min="0" step="1" value="0" aria-label="Navigate sequence overview" aria-controls="sequence-residues">
       </div>
       <div id="sequence-residues" class="sequence-list" role="listbox" tabindex="0" aria-label="Residues" aria-multiselectable="true" aria-describedby="sequence-help"><div class="sequence-rows" role="presentation"></div></div>
-      <span id="sequence-help" class="sequence-sr">Use arrow keys to browse, Space to select, or hold Shift to extend. You can also drag across residues. Escape clears the selection and resets the view.</span>
+      <span id="sequence-help" class="sequence-sr">Use arrow keys to browse, Space to select, or hold Shift to extend. You can also drag across residues. Focus in the sequence header centers the selection. Escape clears the selection and resets the view.</span>
       <span class="sequence-announcement sequence-sr" role="status"></span>`;
     const get = selector => panel.querySelector(selector);
     this.select = get('select');
@@ -68,6 +71,9 @@ export class SequencePanel {
     this.map = this.track.querySelector('input');
     this.view = get('.sequence-view');
     this.bands = get('.sequence-bands');
+    this.countLabel = get('.sequence-length');
+    this.focusButton = get('.sequence-focus');
+    this.focusButton.onclick = () => this.stage()?.focusSelected();
     this.announcement = get('.sequence-announcement');
     toggle.addEventListener('click', () => this.setOpen(!this.open, true));
     this.select.onchange = () => this.showChain(this.chains[this.select.selectedIndex]);
@@ -176,12 +182,12 @@ export class SequencePanel {
     }
   }
 
-  showChain(chain) {
+  showChain(chain, preserveStructurePick = false) {
     if (!chain || chain === this.chain) return;
     this.endDrag();
     if (this.chain) {
       this.preview(null);
-      this.clear();
+      this.clear(!preserveStructurePick);
     }
     this.chain = chain;
     this.select.value = chain.key;
@@ -193,7 +199,7 @@ export class SequencePanel {
       [chain.description, chain.copies > 1 ? `${chain.copies} assembly copies` : ''].filter(Boolean).join(' · ');
     const length = chain.residues.length;
     const unit = chain.kind === 'protein' ? 'amino acid' : 'nucleotide';
-    this.panel.querySelector('.sequence-length').textContent = `${count(length)} ${unit}${length === 1 ? '' : 's'}`;
+    this.countLabel.textContent = `${count(length)} ${unit}${length === 1 ? '' : 's'}`;
     this.announcement.textContent = '';
     this.cursor = 0;
     this.anchor = null;
@@ -347,8 +353,14 @@ export class SequencePanel {
     if (this.track.hasPointerCapture(id)) this.track.releasePointerCapture(id);
   }
 
+  get selectionBounds() {
+    if (this.range) return this.range;
+    if (this.picked && this.picked.key === this.chain?.key) return [this.picked.index, this.picked.index];
+    return null;
+  }
+
   markCells() {
-    const range = this.range;
+    const range = this.selectionBounds;
     for (const cell of this.rows.querySelectorAll('[data-index]')) {
       const i = Number(cell.dataset.index);
       cell.setAttribute('aria-selected', String(!!range && i >= range[0] && i <= range[1]));
@@ -365,14 +377,23 @@ export class SequencePanel {
   refresh() {
     if (!this.chain) return;
     this.markCells();
-    const range = this.range, residues = this.chain.residues;
+    const range = this.selectionBounds, residues = this.chain.residues;
     const indicator = this.panel.querySelector('.sequence-range');
     indicator.hidden = !range;
+    const hadButtonFocus = document.activeElement === this.focusButton;
+    this.focusButton.hidden = !range;
+    this.countLabel.setAttribute('aria-hidden', String(!!range));
     if (range) {
       const [start, end] = range, size = end - start + 1;
       indicator.style.left = (100 * start / residues.length) + '%';
       indicator.style.width = (100 * size / residues.length) + '%';
+      const mapped = this.observedCounts[end + 1] - this.observedCounts[start];
+      this.focusButton.disabled = !mapped;
+      const subject = size === 1 ? residueLabel(residues[start]) : `residues ${residues[start].seqId} to ${residues[end].seqId}`;
+      const copies = this.range && this.chain.copies > 1 ? `, all ${this.chain.copies} assembly copies` : '';
+      this.focusButton.setAttribute('aria-label', `Focus ${subject}, chain ${this.chain.chainId}${copies}${mapped ? '' : ', no coordinates available'}`);
     }
+    if (hadButtonFocus && this.open && (!range || this.focusButton.disabled)) this.list.focus({preventScroll:true});
   }
 
   announceSelection() {
@@ -386,8 +407,10 @@ export class SequencePanel {
   }
 
   clear(notifyStage = true) {
-    if (this.range) this.announcement.textContent = 'Selection cleared.';
-    if (notifyStage) this.stage()?.clearSequenceRange();
+    if (this.range || this.picked) {
+      this.announcement.textContent = 'Selection cleared.';
+      if (notifyStage) this.stage()?.clearSelection();
+    }
     this.range = null;
     this.anchor = null;
     this.picked = null;
@@ -411,14 +434,14 @@ export class SequencePanel {
     if (this.hover === index) return;
     this.hover = index;
     this.stage()?.hoverSequenceResidue(this.chain?.key, index);
-    this.refresh();
+    this.markCells();
   }
 
   fromStructure(position) {
     const index = position?.key === this.chain?.key ? position?.index ?? null : null;
     if (this.pick !== index) {
       this.pick = index;
-      if (!this.panel.hidden) this.refresh();
+      if (!this.panel.hidden) this.markCells();
     }
   }
 
@@ -430,7 +453,7 @@ export class SequencePanel {
   revealPick() {
     const position = this.picked;
     if (position) {
-      this.showChain(this.chains.find(chain => chain.key === position.key));
+      this.showChain(this.chains.find(chain => chain.key === position.key), true);
       this.picked = position;
       this.cursor = position.index;
       this.scrollToCursor();

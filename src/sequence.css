@@ -77,18 +77,30 @@
 .sequence-chain .choice .icon {width: 11px; height: 11px; color: var(--muted)}
 .choice-menu button[data-active=true] {color: var(--text); background: var(--hover)}
 .sequence-length {flex: none; color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums}
+.sequence-header-action {display: grid; flex: none; align-items: center; justify-items: end}
+.sequence-header-action > * {grid-area: 1 / 1}
+.sequence-length[aria-hidden=true] {visibility: hidden}
+.sequence-focus {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 26px;
+  padding: 4px 8px; border-radius: 7px; background: var(--wash); color: var(--secondary);
+  font: 500 11px/1.3 DM,sans-serif; transition: color .2s,background .2s;
+}
+.sequence-focus[hidden] {display: none}
+.sequence-focus .icon {width: 14px; height: 14px; color: var(--accent)}
+.sequence-focus:hover:enabled {background: var(--hover); color: var(--text)}
+.sequence-focus:disabled {opacity: .5; cursor: default}
 .sequence-tick {font: 11px/1.2 ui-monospace, Consolas, monospace; font-variant-numeric: tabular-nums}
 .sequence-description {
   color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .sequence-map {
-  position: relative; display: flex; align-items: center; height: 26px; margin: 1px 0 2px;
+  position: relative; isolation: isolate; display: flex; align-items: center; height: 26px; margin: 1px 0 2px;
   user-select: none; touch-action: none;
 }
 .sequence-map[data-scrollable] {cursor: pointer}
 .sequence-map[data-grabbable] {cursor: grab}
 .sequence-map[data-dragging] {cursor: grabbing}
-.sequence-bands {display: flex; align-items: center; width: 100%; height: 6px; overflow: hidden; border-radius: 2px}
+.sequence-bands {position: relative; z-index: 1; display: flex; align-items: center; width: 100%; height: 6px; overflow: hidden; border-radius: 2px}
 .sequence-bands span {height: 3px}
 .sequence-bands :is(.seq-helix,.seq-sheet,.seq-missing) {height: 6px}
 .sequence-bands span {flex-basis: 0; background: var(--seq-rule)}
@@ -103,27 +115,31 @@
 
 .sequence-view,.sequence-range {position: absolute; pointer-events: none}
 .sequence-view {
-  height: 16px; border-radius: 4px;
-  background: color-mix(in srgb, var(--chain-color) 11%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb,var(--secondary) 65%,transparent);
+  height: 15px; border-radius: 4px;
+  background: color-mix(in srgb,var(--seq-copper) 14%,transparent);
+  box-shadow: inset 0 -1px color-mix(in srgb,var(--seq-copper) 50%,transparent);
+  transition: background-color .15s, box-shadow .15s;
 }
 .sequence-view::before, .sequence-view::after {
-  content: ''; position: absolute; top: 4px; bottom: 4px; width: 2px; border-radius: 2px;
-  background: var(--secondary);
+  content: ''; position: absolute; z-index: 2; top: 3px; bottom: 3px; width: 2px; border-radius: 2px;
+  background: color-mix(in srgb,var(--seq-copper) 80%,var(--secondary));
 }
-.sequence-view::before {left: 3px}
-.sequence-view::after {right: 3px}
+.sequence-view::before {left: 0}
+.sequence-view::after {right: 0}
 .sequence-map[data-dragging] .sequence-view, .sequence-map[data-grabbable] .sequence-view {
-  box-shadow: inset 0 0 0 1px var(--text);
-  background: color-mix(in srgb,var(--chain-color) 19%,transparent);
+  background: var(--seq-selection);
+  box-shadow: inset 0 -1px var(--seq-copper);
 }
 .sequence-map[data-compact] .sequence-view::before {
   left: 50%; top: 1px; bottom: 1px; width: 5px; transform: translateX(-50%);
 }
-.sequence-map[data-compact] .sequence-view::after, .sequence-map:not([data-scrollable]) .sequence-view::before,
-.sequence-map:not([data-scrollable]) .sequence-view::after {display: none}
-.sequence-map:not([data-scrollable]) .sequence-view {height: 12px; background: none; box-shadow: inset 0 0 0 1px var(--seq-rule)}
-.sequence-range {top: calc(50% + 4px); height: 2px; min-width: 2px; border-radius: 2px; background: var(--seq-copper)}
+.sequence-map[data-compact] .sequence-view::after {display: none}
+.sequence-map:not([data-scrollable]) .sequence-view {display: none}
+.sequence-range {top: calc(50% + 9px); height: 2px; min-width: 2px; border-radius: 2px; background: var(--seq-copper)}
+@media (forced-colors: active) {
+  .sequence-view {border-inline: 1px solid ButtonText; border-bottom: 1px solid ButtonText}
+  .sequence-range {background: Highlight; forced-color-adjust: none}
+}
 .sequence-list {
   max-height: 87px; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable;
   overscroll-behavior: contain; scroll-behavior: auto; border-radius: 4px; user-select: none;
@@ -172,7 +188,7 @@
   .sequence-identity {gap: 6px}
   .sequence-row {grid-template-columns: 25px repeat(var(--groups,1),minmax(0,1fr)); gap: 6px}
   .sequence-description,.sequence-length {font-size: 10px}
-  .sequence-chain .choice {min-height: 32px}
+  .sequence-chain .choice,.sequence-focus {min-height: 32px}
   .structure-label #hover-label {max-width: calc(100vw - 50px)}
 }
 @media (max-width: 360px) {
