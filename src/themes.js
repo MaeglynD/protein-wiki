@@ -17,6 +17,7 @@ function apply() {
 export function setTheme(id) {
   const next=themes.findIndex(t=>t.id===id);
   if(next<0)return currentTheme();
+  document.documentElement.dataset.themeMotion='smooth';
   index=next;
   try { localStorage.setItem('protein-wiki-theme', currentTheme().id); } catch {}
   apply();

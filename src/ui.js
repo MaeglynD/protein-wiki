@@ -16,35 +16,86 @@ export function hasKeyboardFocus(element){
   return document.documentElement.dataset.focusInput!=='pointer' && element.matches(':focus-visible');
 }
 const ease='cubic-bezier(.16,1,.3,1)';
+const placementProperties=['bottom','left','top','right','transform','translate'];
+function changesPlacement(animation){
+  if(animation.playState!=='running')return false;
+  if(animation.transitionProperty)return placementProperties.includes(animation.transitionProperty);
+  return animation.effect?.getKeyframes().some(frame=>placementProperties.some(key=>key in frame));
+}
 const animations=new WeakMap();
-export function appear(el,show,{y=8,scale=.98,duration=300}={}){
-  if(!el)return;
-  animations.get(el)?.cancel();
-  if(show){el.hidden=false;el.inert=false;}
-  else el.inert=true;
-  const frames=[{opacity:0,transform:`translateY(${y}px) scale(${scale})`,filter:'blur(3px)'},{opacity:1,transform:'translateY(0) scale(1)',filter:'blur(0px)'}];
-  const a=el.animate(show?frames:frames.toReversed(),{duration:reduced()?0:show?duration:170,easing:ease,fill:'both'});
-  animations.set(el,a);
-  a.finished.then(()=>{if(animations.get(el)!==a)return;el.hidden=!show;a.cancel();animations.delete(el);}).catch(()=>{});
+export function appear(el,show,{y=8,scale=.98,duration=300,delay=0}={}){
+  const previous=animations.get(el);
+  if(previous?.show===show)return previous.finished;
+  if(!show&&el.hidden)return Promise.resolve();
+  const closed={opacity:0,transform:`translateY(${y}px) scale(${scale})`};
+  const open={opacity:1,transform:'none'};
+  const end=show?open:closed;
+  let start=show?closed:open;
+  if(previous){
+    const style=getComputedStyle(el);
+    start={opacity:Number(style.opacity),transform:style.transform};
+    previous.animation.cancel();
+  }
+  el.hidden=false;
+  el.inert=!show;
+  const distance=Math.abs(end.opacity-start.opacity);
+  const animation=el.animate([start,end],{
+    duration:reduced()?0:(show?duration:165)*Math.sqrt(distance),
+    delay:previous||reduced()?0:delay,
+    easing:show?ease:'cubic-bezier(.4,0,.7,1)',fill:'both'
+  });
+  const motion={animation,show};
+  animations.set(el,motion);
+  motion.finished=animation.finished.then(()=>{
+    if(animations.get(el)!==motion)return;
+    if(!show)el.hidden=true;
+    animation.cancel();
+    animations.delete(el);
+  },()=>{});
+  return motion.finished;
 }
 
 export class Layers {
+  closingMenus=new WeakMap();
   constructor(onLayout=()=>{}){this.onLayout=onLayout;this.current=null;this.menu=null;window.addEventListener('resize',()=>this.position());document.addEventListener('scroll',e=>{if(this.menu&&e.target!==this.menu.el&&e.target.contains?.(this.menu.anchor))this.closeMenu();},true);document.addEventListener('pointerdown',e=>{if(this.menu&&!this.menu.el.contains(e.target)&&!this.menu.anchor.contains(e.target))this.closeMenu();const c=this.current;if(c&&!c.el.contains(e.target)&&!c.anchor.contains(e.target)&&!e.target.closest('.choice-menu'))this.close();});this.ro=new ResizeObserver(()=>this.position());}
   toggle(el,anchor,side='below'){if(this.current?.el===el){this.close();return;}this.open(el,anchor,side);}
   openAt(el,point){
     const anchor={point,contains:()=>false,setAttribute:()=>{},focus:()=>document.querySelector('#viewer').focus({preventScroll:true}),getBoundingClientRect:()=>({left:point.x,right:point.x,top:point.y,bottom:point.y,width:0,height:0})};
     this.open(el,anchor,'point');
   }
-  open(el,anchor,side='below'){this.close();document.querySelector('.world').append(el);this.current={el,anchor,side};anchor.setAttribute('aria-expanded','true');document.querySelector(({filters:'#filters-toggle',inspector:'#parts',details:'#structure-details'})[el.id]||'#no-controller')?.setAttribute('aria-expanded','true');el.setAttribute('role','dialog');el.hidden=false;this.place(this.current);this.ro.observe(el);appear(el,true,{y:side==='above'?10:-8});document.querySelector('.world').classList.add('layer-open');document.querySelector('.world').classList.toggle('inspector-open',el.id==='inspector');this.onLayout();el.setAttribute('aria-label',({filters:'Filter structures',inspector:'Structure controls',details:'Structure information',selection:el.id==='selection' && el.querySelector('.selection-actions').hidden?'Distance measurement':'Structure selection'})[el.id]||'Options');if(side==='point'||innerWidth<=680){el.tabIndex=-1;el.focus({preventScroll:true});}else(el.querySelector('.choice')||el.querySelector('.selection-actions button')||el.querySelector('button,a'))?.focus({preventScroll:true});}
+  open(el,anchor,side='below'){
+    this.close();
+    const world=document.querySelector('.world');
+    const replacingSheet=innerWidth<=680&&el.id==='inspector'&&world.classList.contains('sequence-open');
+    world.append(el);
+    this.current={el,anchor,side};
+    anchor.setAttribute('aria-expanded','true');
+    document.querySelector(({filters:'#filters-toggle',inspector:'#parts',details:'#structure-details'})[el.id]||'#no-controller')?.setAttribute('aria-expanded','true');
+    el.setAttribute('role','dialog');
+    el.hidden=false;
+    world.classList.add('layer-open');
+    world.classList.toggle('inspector-open',el.id==='inspector');
+    this.onLayout();
+    this.place(this.current);
+    this.ro.observe(el);
+    appear(el,true,{y:el.style.transformOrigin.includes('bottom')?8:-8,delay:replacingSheet?70:0});
+    this.followAnchor();
+    el.setAttribute('aria-label',({filters:'Filter structures',inspector:'Structure controls',details:'Structure information',selection:el.querySelector('.selection-actions')?.hidden?'Distance measurement':'Structure selection'})[el.id]||'Options');
+    if(side==='point'||innerWidth<=680){el.tabIndex=-1;el.focus({preventScroll:true});}
+    else(el.querySelector('.choice')||el.querySelector('.selection-actions button')||el.querySelector('button,a'))?.focus({preventScroll:true});
+  }
   close(focus=false){this.closeMenu();if(!this.current)return;const {el,anchor}=this.current;this.current=null;this.ro.unobserve(el);anchor.setAttribute('aria-expanded','false');document.querySelector(({filters:'#filters-toggle',inspector:'#parts',details:'#structure-details'})[el.id]||'#no-controller')?.setAttribute('aria-expanded','false');appear(el,false);document.querySelector('.world').classList.remove('layer-open','inspector-open');this.onLayout();if(focus)(document.querySelector(({filters:'#filters-toggle',inspector:'#parts',details:'#structure-details',selection:'#viewer'})[el.id]||'#no-controller')||anchor).focus({preventScroll:true});}
   place({el,anchor,side}){
     if(el.classList.contains('choice-menu')){this.placeMenu(el,anchor);return;}
     const world=document.querySelector('.world');
     if(el.id==='inspector'&&innerWidth<=680){
-      const dock=document.querySelector('.control-dock').getBoundingClientRect(),safe=parseFloat(getComputedStyle(world).getPropertyValue('--safe-bottom'))||0;
+      const controls=document.querySelector('.scene-bottom'),dock=document.querySelector('.control-dock');
+      const safe=parseFloat(getComputedStyle(world).getPropertyValue('--safe-bottom'))||0;
+      const inset=parseFloat(getComputedStyle(controls).getPropertyValue('--dock-bottom'));
+      const dockBottom=world.clientHeight-inset-safe;
       const immersive=world.classList.contains('immersive');
-      const height=immersive?Math.min(320,innerHeight*.42):Math.max(100,innerHeight-dock.bottom-26-safe);
-      const top=immersive?dock.top-height-12:dock.bottom+12;
+      const height=immersive?Math.min(320,world.clientHeight*.42):Math.max(100,inset-26);
+      const top=immersive?dockBottom-dock.offsetHeight-height-12:dockBottom+12;
       Object.assign(el.style,{position:'fixed',left:'16px',top:top+'px',right:'16px',bottom:'auto',width:(innerWidth-32)+'px',maxHeight:height+'px',transformOrigin:immersive?'right bottom':'right top'});
       return;
     }
@@ -72,6 +123,23 @@ export class Layers {
     Object.assign(el.style,{left:x+'px',top:y+'px',right:'auto',bottom:'auto',transformOrigin:(toRight?'left':'right')+' '+(above?'bottom':'top')});
   }
   position(){if(this.current)this.place(this.current);if(this.menu)this.place(this.menu);}
+  followAnchor(){
+    cancelAnimationFrame(this.anchorFrame);
+    const moving=anchor=>{
+      for(let node=anchor;node instanceof Element;node=node.parentElement){
+        if(node.getAnimations().some(changesPlacement))return true;
+      }
+      return false;
+    };
+    const follow=()=>{
+      const anchor=this.current?.anchor;
+      const active=moving(anchor)||moving(this.menu?.anchor)||
+        (anchor?.point&&(moving(document.querySelector('.scene-bottom'))||moving(document.querySelector('.structure-label'))));
+      this.position();
+      if(active)this.anchorFrame=requestAnimationFrame(follow);
+    };
+    this.anchorFrame=requestAnimationFrame(follow);
+  }
   placeMenu(el, anchor) {
     const r = anchor.getBoundingClientRect(), margin = 12, gap = 6;
     const width = Math.min(innerWidth - 2 * margin, Math.max(140, r.width));
@@ -79,7 +147,22 @@ export class Layers {
     const wanted = Math.min(el.scrollHeight + 2, 294);
     const below = Math.max(0, innerHeight - margin - r.bottom - gap);
     const above = Math.max(0, r.top - gap - margin);
-    const opensAbove = wanted > below && above > below;
+    const menu = this.menu;
+    if (menu.viewportWidth !== innerWidth || menu.viewportHeight !== innerHeight) {
+      // Choose a side for the toolbar's destination. Its anchor can move two
+      // hundred pixels on a phone while the sequence sheet is unfolding.
+      let travel = 0;
+      const dock = anchor.closest('.scene-bottom');
+      if (dock && innerWidth <= 680) {
+        const style = getComputedStyle(dock);
+        const bottom = innerHeight - parseFloat(style.bottom) - parseFloat(style.getPropertyValue('--dock-bottom'));
+        travel = bottom - dock.getBoundingClientRect().bottom;
+      }
+      menu.opensAbove = wanted > below - travel && above + travel > below - travel;
+      menu.viewportWidth = innerWidth;
+      menu.viewportHeight = innerHeight;
+    }
+    const opensAbove = menu.opensAbove;
     const height = Math.min(wanted, opensAbove ? above : below);
     Object.assign(el.style, {
       left: Math.max(margin, Math.min(r.left, innerWidth - margin - width)) + 'px',
@@ -97,8 +180,12 @@ export class Layers {
     anchor.removeAttribute('aria-controls');
     el.removeAttribute('id');
     for (const option of el.children) option.removeAttribute('id');
-    appear(el, false);
-    setTimeout(() => el.remove(), 200);
+    this.closingMenus.set(anchor,el);
+    appear(el, false, {y:el.style.transformOrigin.includes('bottom') ? 5 : -5, scale:.985}).then(()=>{
+      if(this.closingMenus.get(anchor)!==el || !el.hidden)return;
+      this.closingMenus.delete(anchor);
+      el.remove();
+    });
     if (focus && anchor.isConnected) anchor.focus({preventScroll:true});
   }
 
@@ -131,7 +218,9 @@ export class Layers {
 
     const open = () => {
       this.closeMenu();
-      const el = document.createElement('div');
+      const el = this.closingMenus.get(trigger) || document.createElement('div');
+      this.closingMenus.delete(trigger);
+      el.replaceChildren();
       el.className = 'choice-menu glass';
       el.id = select.id + '-options';
       el.setAttribute('role', 'listbox');
@@ -155,6 +244,7 @@ export class Layers {
       trigger.setAttribute('aria-expanded', 'true');
       this.placeMenu(el, trigger);
       appear(el, true, {y:el.style.transformOrigin.includes('bottom') ? 5 : -5, scale:.985, duration:240});
+      this.followAnchor();
       let active = -1, typed = '', typedAt = 0;
       const activate = i => {
         const option = el.children[i];
@@ -210,6 +300,35 @@ export class Layers {
 }
 
 
-export function tooltips(){const el=document.createElement('div');el.className='ui-tooltip glass';el.hidden=true;el.setAttribute('role','tooltip');document.querySelector('.world').append(el);let timer,target;const hide=()=>{clearTimeout(timer);target=null;appear(el,false,{y:3});};document.addEventListener('pointerover',e=>{if(e.pointerType==='touch')return;const b=e.target.closest('[data-tip]');if(b===target)return;hide();if(!b)return;target=b;timer=setTimeout(()=>{el.textContent=b.dataset.tip;el.hidden=false;const r=b.getBoundingClientRect(),w=el.offsetWidth;el.style.left=Math.min(innerWidth-w-12,Math.max(12,r.left+r.width/2-w/2))+'px';el.style.top=(r.top>90?r.top-el.offsetHeight-9:r.bottom+9)+'px';appear(el,true,{y:3,duration:220});},500);});document.addEventListener('pointerdown',hide);document.addEventListener('scroll',hide,true);}
+export function tooltips(){
+  const el=document.createElement('div');
+  el.className='ui-tooltip glass';el.hidden=true;el.setAttribute('role','tooltip');
+  document.querySelector('.world').append(el);
+  let timer,target;
+  const hide=()=>{
+    clearTimeout(timer);target=null;
+    if(!el.hidden&&!el.inert)appear(el,false,{y:3,scale:1});
+  };
+  document.addEventListener('pointerover',e=>{
+    if(e.pointerType==='touch')return;
+    const button=e.target.closest('[data-tip]');
+    if(button===target)return;
+    hide();
+    if(!button)return;
+    target=button;
+    timer=setTimeout(()=>{
+      if(!button.isConnected || button.closest('[inert],[hidden]') || !button.matches(':hover'))return;
+      el.textContent=button.dataset.tip;el.hidden=false;
+      const r=button.getBoundingClientRect();
+      el.style.left=Math.min(innerWidth-el.offsetWidth-12,Math.max(12,r.left+r.width/2-el.offsetWidth/2))+'px';
+      el.style.top=(r.top>90?r.top-el.offsetHeight-9:r.bottom+9)+'px';
+      appear(el,true,{y:3,scale:1,duration:160});
+    },500);
+  });
+  document.addEventListener('pointerout',e=>{if(!e.relatedTarget)hide();});
+  document.addEventListener('pointerdown',hide);
+  document.addEventListener('scroll',hide,true);
+  window.addEventListener('blur',hide);
+}
 
 

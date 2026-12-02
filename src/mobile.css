@@ -1,12 +1,11 @@
 /* Keep the camera in the usable stage without resizing WebGL during UI motion. */
-.scene-wrap{transform:translate(0,var(--stage-offset,0px))}
-.immersive .scene-wrap{transform:translate(calc(-.5 * var(--browse-width)),var(--stage-offset,0px))}
+.scene-wrap,.immersive .scene-wrap{transform:none;transition:none}
 #viewer{touch-action:none;user-select:none;-webkit-user-select:none}
 .scene-wrap > #viewer{inset-block:calc(-1 * var(--canvas-margin,0px))}
 .rendering #viewer{pointer-events:none}
 @media(max-width:680px){
  .world{--safe-bottom:env(safe-area-inset-bottom,0px);--safe-top:env(safe-area-inset-top,0px)}
- .scene-wrap,.immersive .scene-wrap{inset:0;transform:translateY(var(--stage-offset,0px))}
+ .scene-wrap,.immersive .scene-wrap{inset:0}
  .discovery{top:calc(12px + var(--safe-top));left:16px;right:16px;bottom:calc(12px + var(--safe-bottom))}
  .search{height:48px;min-height:48px;width:calc(100% - 54px);gap:8px;padding:0 12px}
  .search input{font-size:16px;letter-spacing:-.4px}
@@ -14,7 +13,7 @@
  .search button{min-width:32px;min-height:44px;align-items:center;justify-content:center;margin-right:-8px}
  .browse-toggle,.immersive .browse-toggle{top:calc(14px + var(--safe-top));right:16px}
  .browse-toggle .icon-button{width:44px;height:44px;border-radius:13px}
- .structure-label{top:calc(80px + var(--safe-top));left:23px;max-width:calc(100% - 46px)}
+ .structure-label{top:calc(80px + var(--safe-top));left:23px;max-width:calc(100% - 46px);transition:left .7s var(--motion),top .7s var(--motion),opacity .22s}
  .immersive .structure-label{top:calc(26px + var(--safe-top));max-width:calc(100% - 90px)}
  #structure-details{min-height:64px}
  .scene-bottom{left:12px;right:12px;bottom:calc(218px + var(--safe-bottom))}
@@ -46,8 +45,8 @@
  .selection-actions button{min-height:44px;font-size:11px;padding:5px 7px}
  #clear-selection{width:44px;height:44px;margin:-6px -6px -6px 0}
  #context-bar{min-height:44px;gap:12px;padding:0 12px;max-width:100%}
- #context-bar button{min-height:44px;font-size:10px}
- #context-bar span{white-space:nowrap}
+ #context-bar button{flex:none;min-height:44px;font-size:10px}
+ #context-bar span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
  .toast{bottom:calc(292px + var(--safe-bottom))}
  .immersive .toast{bottom:calc(90px + var(--safe-bottom))}
  .load-layer{top:160px;bottom:290px}
@@ -104,6 +103,16 @@
  .control-dock .icon-button{width:44px;min-height:44px}
  .popover-heading button,.chain-list button,.ligand-list button,.choice,.choice-menu button,.utility-actions button{min-height:44px}
  .chain-list button,.ligand-list button{min-width:44px;justify-content:center}
+ .keyboard-open .discovery{top:10px;bottom:auto;left:14px;right:14px;width:auto;height:calc(var(--keyboard-height) - 20px)}
+ .keyboard-open .search{width:min(430px,calc(100% - 56px))}
+ .keyboard-open .browse-toggle{left:auto;right:14px;top:10px}
+ .keyboard-open .search-meta{min-height:34px;padding:4px}
+ .keyboard-open .results-scroll{margin-right:0;padding:6px 4px 14px;background:var(--base);border-radius:12px}
+ .keyboard-open #results{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px}
+ .keyboard-open .molecule{display:grid;grid-template-columns:66px minmax(0,1fr);align-items:center;gap:8px}
+ .keyboard-open .thumbnail{height:48px}
+ .keyboard-open .scene-bottom,.keyboard-open .structure-label{opacity:0;pointer-events:none}
+ .keyboard-open .scene-wrap{opacity:.15}
 }
 
 @media(min-width:681px) and (max-width:1000px) and (max-height:500px){.search input{font-size:16px}.search input::placeholder{font-size:11px}.search kbd{display:none}}

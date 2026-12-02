@@ -27,6 +27,7 @@
 .selection-actions button:hover{background:var(--hover);color:var(--text)}
 .selection-actions button:first-child{background:var(--wash)}
 /* Fade JPEG preview edges into the stage; no rectangular failure-state image. */
+.appearance-frame{position:absolute;inset:0;pointer-events:none;mix-blend-mode:plus-lighter}
 .load-layer img.remote{mask-image:radial-gradient(ellipse closest-side,black 54%,transparent 98%)}
 @media(max-width:1000px) and (min-width:681px){.display-launcher{right:22px;bottom:22px}}
 @media(max-width:680px){

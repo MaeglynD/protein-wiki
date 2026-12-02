@@ -48,6 +48,7 @@ Open **http://127.0.0.1:5187**. No API key or database is required.
 | Rotate / zoom / pan | Drag / scroll or pinch / right-drag or two-finger drag |
 | Inspect a residue | Click or tap the structure |
 | Highlight a sequence range | Open Sequence, then drag or Shift-click the endpoints |
+| View selected residues on their own | Select one or more residues in Sequence and choose Isolate. Choose Show whole structure to return. |
 | Search | `/` |
 | Fit the whole structure | `R` |
 | Reset the camera and clear selections and distances | `Esc` |

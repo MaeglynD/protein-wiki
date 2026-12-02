@@ -1,4 +1,4 @@
-import {reduced} from './motion.js';
+import {crossfadeCanvas} from './motion.js';
 import {currentTheme,cycleTheme,setTheme,themes} from './themes.js';
 import './style.css';
 import {catalog} from './catalog.js';
@@ -48,7 +48,10 @@ const layers=new Layers(()=>{
  if(layers.current?.el.id==='inspector'&&innerWidth<=680)sequence.setOpen(false);
  updateLayout();
 });trackFocusInput();layers.enhance();tooltips();
-const sequence=new SequencePanel($('#sequence-panel'),$('#sequence-toggle'),()=>stage,updateLayout);
+const sequence=new SequencePanel($('#sequence-panel'),$('#sequence-toggle'),()=>stage,updateLayout,label=>{
+ if(layers.current?.el.id==='selection')layers.close();
+ return action(()=>withIsolationUpdate(()=>stage.isolateSelection(label)));
+});
 layers.enhance($('#sequence-panel'));
 const mobileLayout=matchMedia('(max-width:680px), (max-width:1000px) and (max-height:500px)');
 function syncMobileControls(){
@@ -60,15 +63,18 @@ function syncMobileControls(){
 mobileLayout.addEventListener('change',()=>{layers.close();syncMobileControls();});syncMobileControls();
 let keyboardBaseline=innerHeight;
 function syncKeyboard(){
- const viewport=window.visualViewport;
- const open=mobileLayout.matches&&document.activeElement===$('#search')&&viewport&&viewport.height<keyboardBaseline*.78;
- $('.world').classList.toggle('keyboard-open',!!open);$('.scene-bottom').inert=!!open;$('.structure-label').inert=!!open;
- $('.world').style.setProperty('--keyboard-height',(viewport?.height||innerHeight)+'px');
+ const viewport=window.visualViewport,world=$('.world');
+ // Tapping a result blurs the input before the click. Keep it under the
+ // finger until the keyboard actually gives that space back.
+ const searching=document.activeElement===$('#search')||world.classList.contains('keyboard-open');
+ const open=!!(mobileLayout.matches&&searching&&viewport&&viewport.height<keyboardBaseline*.78);
+ world.classList.toggle('keyboard-open',open);$('.scene-bottom').inert=open;$('.structure-label').inert=open;
+ world.style.setProperty('--keyboard-height',(viewport?.height||innerHeight)+'px');
  layers.position();
 }
 window.visualViewport?.addEventListener('resize',syncKeyboard);
 $('#search').addEventListener('focus',()=>{
- if(mobileLayout.matches)sequence.setOpen(false);
+ if(mobileLayout.matches){layers.close();sequence.setOpen(false);}
  keyboardBaseline=innerHeight;syncKeyboard();
 });$('#search').addEventListener('blur',syncKeyboard);
 
@@ -86,29 +92,48 @@ function updateControls(){
   const active=button.dataset.rep===state.rep;
   button.classList.toggle('active',active);
   button.setAttribute('aria-pressed',active);
-  button.disabled=unavailable;
+  button.disabled=!state.loaded;
  }
  for(const id of ['#parts','#fit'])$(id).disabled=unavailable;
  $('#sequence-toggle').disabled=unavailable||!state.stats?.sequences?.length;
  $('#sequence-panel').inert=unavailable||!sequence.open;
 }
 function methodName(m){return m==='X-RAY DIFFRACTION'?'X-ray':m==='ELECTRON MICROSCOPY'?'Cryo-EM / EM':m==='SOLUTION NMR'?'Solution NMR':m||'Experimental';}
-let labelAnimation, labelVersion=0;
+let labelAnimation,pendingTitle;
 function renderLabel(){
- const m=state.item,info=metadata[m.id]||m,label=$('.structure-label'),version=++labelVersion;
- const update=()=>{document.title=`Protein.wiki · ${m.name.length>58?m.id:m.name}`;$('#structure-id').textContent=m.id;$('#structure-name').textContent=m.name;$('#structure-meta').textContent=[info.organism,info.resolution?info.resolution+' Å':null,info.method?methodName(info.method):null].filter(Boolean).join(' · ')||'Biological assembly 1';label.dataset.entry=m.id;};
- const changed=label.dataset.entry&&label.dataset.entry!==m.id;
- const opacity=getComputedStyle(label).opacity;
+ const m=state.item,label=$('.structure-label'),button=$('#structure-details');
+ const update=()=>{
+   const info=metadata[m.id]||m;
+   document.title=`Protein.wiki · ${m.name.length>58?m.id:m.name}`;
+   $('#structure-id').textContent=m.id;
+   $('#structure-name').textContent=m.name;
+   $('#structure-meta').textContent=[info.organism,info.resolution?info.resolution+' Å':null,info.method?methodName(info.method):null].filter(Boolean).join(' · ')||'Biological assembly 1';
+   label.dataset.entry=m.id;
+ };
+ if(layers.current?.el===$('#details'))renderDetails();
+ if(!label.dataset.entry || (label.dataset.entry===m.id&&!pendingTitle)){update();return;}
+ if(pendingTitle===m.id)return;
+ const opacity=Number(getComputedStyle(button).opacity);
  labelAnimation?.cancel();
- if(changed){
-   labelAnimation=label.animate([{opacity},{opacity:0}],{duration:130,easing:'ease-out',fill:'forwards'});
-   labelAnimation.finished.then(()=>{if(version!==labelVersion)return;update();labelAnimation.cancel();labelAnimation=label.animate([{opacity:0},{opacity:1}],{duration:360,easing:'cubic-bezier(.16,1,.3,1)'});}).catch(()=>{});
- }else update();
- if(!$('#details').hidden)renderDetails();
+ const reveal=from=>{
+   pendingTitle=null;
+   update();
+   labelAnimation=button.animate([{opacity:from},{opacity:1}],{duration:280*(1-from),easing:'ease-out'});
+ };
+ if(label.dataset.entry===m.id){reveal(opacity);return;}
+ pendingTitle=m.id;
+ const exit=button.animate([{opacity},{opacity:0}],{duration:135*opacity,easing:'ease-in',fill:'forwards'});
+ labelAnimation=exit;
+ exit.finished.then(()=>{
+   if(labelAnimation!==exit)return;
+   exit.cancel();
+   reveal(0);
+ },()=>{});
 }
 let inspectionPoint={x:innerWidth*.6,y:innerHeight*.5},canHover=false;
 function clearHover(){
- $('#hover-label').hidden=true;
+ const h=$('#hover-label');
+ if(!h.hidden&&!h.inert)appear(h,false,{y:0,scale:1});
  sequence.fromStructure(null);
 }
 function showHover(label,position){
@@ -116,7 +141,7 @@ function showHover(label,position){
  const h=$('#hover-label'),[name,detail]=label.split('\n');
  h.querySelector('strong').textContent=name;
  h.querySelector('span').textContent=detail||'';
- h.hidden=false;
+ if(h.hidden||h.inert)appear(h,true,{y:0,scale:1,duration:110});
  sequence.fromStructure(position);
 }
 $('#viewer').addEventListener('pointermove',e=>{canHover=e.pointerType!=='touch'&&!e.buttons;});
@@ -146,22 +171,81 @@ async function ensureStage(){
  });
  return stagePromise;
 }
-async function loadMolecule(m,{rep=m.representation||'cartoon',color=m.colorMode||'chain-id',camera,keepUrl=false}={}){if(!keepUrl)navigationGeneration++;const generation=++state.generation;loadAbort?.abort();loadAbort=new AbortController();const signal=loadAbort.signal;layers.close();sequence.setData([]);canHover=false;state.item=m;state.rep=rep;state.color=color;state.loading=true;state.loaded=false;state.stats=null;$('.world').classList.add('loading');$('.world').classList.remove('load-error','rendering');$('#viewer').setAttribute('aria-busy','true');loadThumbnail($('#load-image'),m);$('#retry-load').hidden=true;$('#selection').hidden=true;$('#context-bar').hidden=true;$('#inspector').hidden=true;$('#hover-label').hidden=true;renderLabel();updateSelected();updateControls();setProgress('Loading coordinates',0);if(!keepUrl)history.replaceState(null,'',`#pdb=${m.id}`);try{const [renderer,buffer]=await Promise.all([ensureStage(),coordinates(m,signal,(text,phase)=>{if(generation===state.generation)setProgress(text,phase);}),new Promise(resolve=>setTimeout(resolve,reduced()?0:400))]);if(signal.aborted||generation!==state.generation)return;const stats=await renderer.load(m,rep,state.color,buffer,signal);if(generation!==state.generation)return;state.stats=stats;sequence.setData(stats.sequences);state.loaded=true;state.loading=false;if(camera&&validCamera(camera))renderer.plugin.managers.camera.setSnapshot(camera,0);$('.world').classList.remove('loading');$('#viewer').setAttribute('aria-busy','false');$('#viewer').dataset.structure=m.id;updateControls();fetchEntries([m.id]).then(items=>{if(items[0])metadata[m.id]=items[0];if(state.item.id===m.id)renderLabel();}).catch(()=>{});}catch(e){if(signal.aborted||generation!==state.generation)return;console.error(e);forgetCoordinates(m.id);state.loading=false;$('#viewer').setAttribute('aria-busy','false');$('.world').classList.add('load-error');$('#retry-load').hidden=false;setProgress(e.message.includes('WebGL')?'WebGL is unavailable in this browser.':'This structure could not load.',0);updateControls();}}
+async function loadMolecule(m,{rep=m.representation||'cartoon',color=m.colorMode||'chain-id',camera,keepUrl=false}={}){
+ if(!keepUrl)navigationGeneration++;
+ const generation=++state.generation;
+ loadAbort?.abort();
+ loadAbort=new AbortController();
+ const signal=loadAbort.signal,world=$('.world'),viewer=$('#viewer');
+ layers.close();
+ sequence.setData([]);
+ canHover=false;
+ Object.assign(state,{item:m,rep,color,loading:true,loaded:false,stats:null});
+ world.classList.add('loading');
+ world.classList.remove('load-error','rendering');
+ viewer.setAttribute('aria-busy','true');
+ // Let the previous molecule finish fading before Mol* clears its geometry.
+ const fade=viewer.getAnimations().find(a=>a.transitionProperty==='opacity');
+ loadThumbnail($('#load-image'),m);
+ $('#retry-load').hidden=true;
+ appear($('#context-bar'),false);
+ clearHover();
+ renderLabel();updateSelected();updateControls();setProgress('Loading coordinates',0);
+ if(!keepUrl)history.replaceState(null,'',`#pdb=${m.id}`);
+ try{
+   const [renderer,buffer]=await Promise.all([
+     ensureStage(),coordinates(m,signal,(text,phase)=>{if(!signal.aborted)setProgress(text,phase);}),
+     fade?.finished.catch(()=>{})
+   ]);
+   if(signal.aborted)return;
+   const stats=await renderer.load(m,rep,color,buffer,signal);
+   if(signal.aborted)return;
+   state.stats=stats;sequence.setData(stats.sequences);
+   state.loaded=true;state.loading=false;
+   if(camera&&validCamera(camera))renderer.plugin.managers.camera.setSnapshot(camera,0);
+   world.classList.remove('loading');
+   viewer.setAttribute('aria-busy','false');
+   viewer.dataset.structure=m.id;
+   updateControls();
+   fetchEntries([m.id]).then(items=>{
+     if(items[0])metadata[m.id]=items[0];
+     if(generation===state.generation)renderLabel();
+   }).catch(()=>{});
+ }catch(e){
+   if(signal.aborted)return;
+   console.error(e);forgetCoordinates(m.id);
+   state.loading=false;viewer.setAttribute('aria-busy','false');
+   world.classList.add('load-error');$('#retry-load').hidden=false;
+   setProgress(e.message.includes('WebGL')?'WebGL is unavailable in this browser.':'This structure could not load.',0);
+   updateControls();
+ }
+}
 function validCamera(c){return c&&['position','target','up'].every(k=>Array.isArray(c[k])&&c[k].length===3&&c[k].every(Number.isFinite));}
 async function action(fn){try{await fn();}catch(e){console.error(e);toast('That operation could not finish. Try again.');}}
-async function restore(){const generation=state.generation;stage.stopMeasurement();await stage.restore();if(generation!==state.generation)return;updatePartSelection();appear($('#context-bar'),false);layers.close();}
+async function restore(){layers.close();stage.stopMeasurement();await withIsolationUpdate(()=>stage.restore());}
 function renderInspector(){if(!state.stats)return;$('#inspector').innerHTML=`<div class="popover-heading"><b>Structure</b><button data-close="inspector" aria-label="Close structure controls">${icon('close')}</button></div><div class="inspector-facts">${number(state.stats.atoms)} atoms · Assembly ${esc(state.item.assembly||'1')}</div><label>Colour<select id="color"><option value="chain-id">By chain</option><option value="sequence-id">By sequence position</option><option value="element-symbol">By element</option><option value="uniform">Uniform</option></select></label><div class="part-section"><span>Chains</span><div class="chain-list">${state.stats.chains.map(c=>`<button data-chain="${esc(c.id)}"><i style="--swatch:#${c.color.toString(16).padStart(6,'0')}"></i>${esc(c.id)}</button>`).join('')}</div></div>${state.stats.ligands.length?`<div class="part-section"><span>Ligands & ions</span><div class="ligand-list">${state.stats.ligands.map(l=>`<button data-ligand="${esc(l.id)}" data-tip="${esc(l.name)}">${esc(l.id)}</button>`).join('')}</div></div>`:''}<label>Theme<select id="theme">${themes.map(t=>`<option value="${t.id}">${t.name}</option>`).join('')}</select></label><div class="utility-actions"><button id="measure">${icon('ruler')}${stage?.measuring?'Cancel measurement':'Measure distance'}</button><button id="clear-measurements">${icon('eraser')}Clear distances</button><button id="export">${icon('download')}Export image</button><button id="share">${icon('share')}Copy view link</button></div>`;if(mobileLayout.matches)$('#inspector').insertBefore($('#color').closest('label'),$('#theme').closest('label'));$('#color').value=state.color;$('#theme').value=currentTheme().id;layers.enhance($('#inspector'));updatePartSelection();}
 function renderDetails(){const m=state.item,info=metadata[m.id]||m;$('#details').innerHTML=`<div class="popover-heading"><b>${esc(m.id)}</b><button data-close="details" aria-label="Close structure information">${icon('close')}</button></div><p class="entry-title">${esc(info.title||m.description||m.name)}</p><dl><dt>Method</dt><dd>${esc(info.method||'Experimental')}</dd><dt>Resolution</dt><dd>${info.resolution?esc(info.resolution)+' Å':'Not reported / not applicable'}</dd><dt>Source</dt><dd>${esc(info.organism||'See PDB record')}</dd><dt>Assembly</dt><dd>${esc(m.assembly||'1')}${state.stats?' · '+number(state.stats.atoms)+' atoms':''}</dd></dl><a class="source-link" href="https://www.rcsb.org/structure/${esc(m.id)}" target="_blank" rel="noopener">Original PDB record ${icon('external')}</a><p class="scientific-note">Experimental coordinates. Colours are illustrative. The surface is a Gaussian envelope, not an electron-density map.</p>`;}
 function updatePartSelection(){
  const isolated=stage?.isolated;
- $$('#inspector [data-chain],#inspector [data-ligand]').forEach(b=>b.setAttribute('aria-pressed',String(!!isolated&&(isolated.kind==='chain'?b.dataset.chain:b.dataset.ligand)===isolated.id)));
+ $$('#inspector [data-chain],#inspector [data-ligand]').forEach(b=>b.setAttribute('aria-pressed',String(!!isolated&&b.dataset[isolated.kind]===isolated.id)));
 }
-async function isolate(kind,id){
+function updateIsolationControls(){
+ const isolated=stage.isolated,bar=$('#context-bar');
+ if(isolated){
+  const label=isolated.kind==='chain'?'Chain '+isolated.id:isolated.id;
+  const caption=bar.querySelector('span');
+  caption.textContent=label;caption.title=label;
+  if(bar.hidden||bar.inert)appear(bar,true);
+ }else if(!bar.hidden&&!bar.inert)appear(bar,false);
+ updatePartSelection();
+}
+async function withIsolationUpdate(change){
  const generation=state.generation;
- const applied=await stage.isolate(kind,id);
- if(!applied||generation!==state.generation)return;
- $('#context-bar span').textContent=kind==='chain'?'Chain '+id:id;
- appear($('#context-bar'),true);updatePartSelection();
+ try{await change();}
+ finally{if(generation===state.generation)updateIsolationControls();}
+}
+function isolate(kind,id){
+ return withIsolationUpdate(()=>stage.isolate(kind,id));
 }
 function resetFilters(){for(const k of ['kind','organism','method']){state[k]='';$('#'+k).value='';$('#'+k).syncChoice?.();}state.sort='relevance';$('#sort').value='relevance';$('#sort').syncChoice?.();}
 $('#search').addEventListener('input',e=>{state.query=e.target.value;queueSearch();$('#clear-search').hidden=!state.query;});
@@ -174,17 +258,36 @@ $('#reset-filters').onclick=()=>{resetFilters();runSearch();};
 for(const k of ['kind','organism','method','sort'])$('#'+k).onchange=e=>{state[k]=e.target.value;runSearch();};
 $('#results').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(!b)return;const m=state.results.find(m=>m.id===b.dataset.id);if(m&&(!state.loaded||m.id!==state.item.id)){$('#search').blur();loadMolecule(m);}});
 $('#results-tail').addEventListener('click',e=>{if(e.target.closest('#load-more'))runSearch(true);if(e.target.closest('#retry-search'))runSearch();if(e.target.closest('#reset-search')){state.query='';$('#search').value='';resetFilters();runSearch();}});
+let appearanceGeneration;
 async function changeAppearance(kind,value){
- const generation=state.generation;
- const property=kind==='representation'?'rep':'color',previous=state[property];
- state[property]=value;state.loading=true;updateControls();$('.world').classList.add('rendering');
+ if(!state.loaded)return;
+ const generation=state.generation,signal=loadAbort.signal;
+ state[kind==='representation'?'rep':'color']=value;
+ state.loading=true;updateControls();
+ if(appearanceGeneration===generation)return;
+ appearanceGeneration=generation;
+ $('.world').classList.add('rendering');
+ const canvas3d=stage.plugin.canvas3d;
+ const needsUpdate=()=>state.rep!==stage.representation||state.color!==stage.colorMode;
  try{
-  await new Promise(r=>setTimeout(r,220));
-  if(generation!==state.generation)return;
-  await (kind==='representation'?stage.changeRepresentation(value):stage.changeColor(value));
-  if(generation===state.generation)updatePartSelection();
- }catch(e){if(generation===state.generation){state[property]=previous;renderInspector();}throw e;}
- finally{if(generation===state.generation){state.loading=false;$('.world').classList.remove('rendering');updateControls();}}
+  while(!signal.aborted&&needsUpdate()){
+    await crossfadeCanvas(canvas3d.webgl.gl.canvas,async()=>{
+      while(!signal.aborted&&needsUpdate()){
+        if(state.rep!==stage.representation)await stage.changeRepresentation(state.rep);
+        else await stage.changeColor(state.color);
+      }
+      if(!signal.aborted){
+        canvas3d.requestDraw();
+        canvas3d.tick(performance.now(),{isSynchronous:true});
+      }
+    },signal);
+  }
+ }catch(e){
+   if(!signal.aborted){state.rep=stage.representation;state.color=stage.colorMode;renderInspector();throw e;}
+ }finally{
+   if(appearanceGeneration===generation)appearanceGeneration=undefined;
+   if(!signal.aborted){state.loading=false;$('.world').classList.remove('rendering');updateIsolationControls();updateControls();}
+ }
 }
 $$('[data-rep]').forEach(b=>b.onclick=()=>action(async()=>{if(state.rep===b.dataset.rep)return;layers.close();await changeAppearance('representation',b.dataset.rep);}));
 $('#fit').onclick=()=>action(restore);$('#restore').onclick=()=>action(restore);$('#retry-load').onclick=()=>loadMolecule(state.item);
@@ -192,7 +295,8 @@ $('#parts').onclick=()=>{if(layers.current?.el!==$('#inspector'))renderInspector
 $('#structure-details').onclick=()=>{renderDetails();layers.toggle($('#details'),$('#structure-details'),'below');};
 $('#immersive').onclick=()=>{layers.close();const immersive=$('.world').classList.toggle('immersive');$('.discovery').inert=immersive;const label=immersive?'Show search · F':'Collapse search · F';$('#immersive').setAttribute('aria-label',label);$('#immersive').setAttribute('aria-expanded',!immersive);$('#immersive').dataset.tip=label;$('#immersive').innerHTML=icon(immersive?'search':'back');stage?.reframe();};
 $('#clear-selection').onclick=()=>{layers.close();stage.clearSelection();};
-$('#focus-selection').onclick=()=>{layers.close();stage.focusSelected();};$('#isolate-selection').onclick=()=>action(async()=>{const generation=state.generation;const applied=await stage.isolateSelected();if(!applied||generation!==state.generation)return;$('#context-bar span').textContent='Chain '+(stage.isolated?.id||'');appear($('#context-bar'),true);updatePartSelection();layers.close();});
+$('#focus-selection').onclick=()=>{layers.close();stage.focusSelected();};
+$('#isolate-selection').onclick=()=>{layers.close();action(()=>withIsolationUpdate(()=>stage.isolateSelected()));};
 $('#inspector').addEventListener('change',e=>{if(e.target.id==='color')action(()=>changeAppearance('color',e.target.value));if(e.target.id==='theme')stage?.applyTheme(setTheme(e.target.value));});
 $('#inspector').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.chain)action(()=>isolate('chain',b.dataset.chain));if(b.dataset.ligand)action(()=>isolate('ligand',b.dataset.ligand));if(b.id==='measure'){const on=stage.startMeasurement();toast(on?'Select two atoms to measure their distance.':'Measurement cancelled.');layers.close();}if(b.id==='clear-measurements')action(()=>stage.clearMeasurements());if(b.id==='export')action(async()=>{b.disabled=true;try{await stage.downloadImage();toast('Image exported.');}finally{b.disabled=false;}});if(b.id==='share')action(async()=>{const p=new URLSearchParams({pdb:state.item.id,rep:state.rep,color:state.color,camera:JSON.stringify(stage.plugin.canvas3d.camera.getSnapshot())});await navigator.clipboard.writeText(`${location.origin}${location.pathname}#${p}`);toast('View link copied.');});});
 document.addEventListener('click',e=>{if(e.target.closest('[data-close]'))layers.close(true);});
@@ -210,7 +314,29 @@ document.addEventListener('keydown',e=>{const editing=e.target.matches('input,se
   return;
  }if(editing||e.ctrlKey||e.metaKey||e.altKey)return;if(e.key.toLowerCase()==='t'&&!e.repeat){e.preventDefault();stage?.applyTheme(cycleTheme());if($('#theme')){$('#theme').value=currentTheme().id;$('#theme').syncChoice?.();}return;}if(e.key==='/'){e.preventDefault();if($('.world').classList.contains('immersive'))$('#immersive').click();$('#search').focus();}if(e.key.toLowerCase()==='r'&&state.loaded)action(restore);if(e.key.toLowerCase()==='f')$('#immersive').click();});
 let navigationGeneration=0;
-async function openLocation(){const navigation=++navigationGeneration;const p=new URLSearchParams(location.hash.slice(1)),id=p.get('pdb')?.toUpperCase();let item=catalog.find(m=>m.id===id)||catalog[0];if(id&&!catalog.some(m=>m.id===id)&&/^(?:[0-9][A-Z0-9]{3}|PDB_[A-Z0-9]{8})$/.test(id)){$('#structure-id').textContent=id;$('#structure-name').textContent='Loading structure';$('#structure-meta').textContent='';loadThumbnail($('#load-image'),{id,remote:true});try{item=(await fetchEntries([id]))[0]||item;}catch{toast('The requested structure could not be found.');}}const rep=['cartoon','surface','atoms','ball-and-stick'].includes(p.get('rep'))?p.get('rep'):item.representation||'cartoon';state.color=['chain-id','sequence-id','element-symbol','uniform'].includes(p.get('color'))?p.get('color'):'chain-id';let camera;try{camera=JSON.parse(p.get('camera'));}catch{}if(navigation!==navigationGeneration)return;await loadMolecule(item,{rep,color:p.has('color')?state.color:item.colorMode||'chain-id',camera,keepUrl:true});}
+async function openLocation(){
+ const navigation=++navigationGeneration,params=new URLSearchParams(location.hash.slice(1));
+ const id=params.get('pdb')?.toUpperCase();
+ let item=catalog.find(m=>m.id===id);
+ if(!item&&id&&/^(?:[0-9][A-Z0-9]{3}|PDB_[A-Z0-9]{8})$/.test(id)){
+   if(!state.loaded){
+     $('#structure-id').textContent=id;$('#structure-name').textContent='Loading structure';$('#structure-meta').textContent='';
+     loadThumbnail($('#load-image'),{id,remote:true});
+   }
+   try{item=(await fetchEntries([id]))[0];}
+   catch{if(navigation===navigationGeneration)toast('The requested structure could not be found.');}
+ }
+ if(navigation!==navigationGeneration)return;
+ item??=catalog[0];
+ const rep=params.get('rep'),color=params.get('color');
+ let camera;
+ try{camera=JSON.parse(params.get('camera'));}catch{}
+ await loadMolecule(item,{
+   rep:['cartoon','surface','atoms','ball-and-stick'].includes(rep)?rep:item.representation||'cartoon',
+   color:['chain-id','sequence-id','element-symbol','uniform'].includes(color)?color:params.has('color')?'chain-id':item.colorMode||'chain-id',
+   camera,keepUrl:true
+ });
+}
 window.addEventListener('hashchange',()=>action(openLocation));
 async function start(){renderResults();updateControls();$('.world').classList.add('loading');openLocation();state.searching=true;renderSearchState();try{const data=await searchStructures({...state,offset:0,sort:'newest'});if(searchGeneration===0){state.total=data.total;state.offset=0;state.hasMore=data.hasMore;state.searching=false;renderResults(true);}}catch{if(searchGeneration===0){state.searching=false;state.searchError='Archive unavailable';renderSearchState();}}}
 start();

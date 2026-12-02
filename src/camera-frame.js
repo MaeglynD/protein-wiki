@@ -6,7 +6,11 @@ export function stageFrame({width,height,left=0,top=0,bottom=height,padding=24})
  const fitWidth=Math.max(80,width-left-padding*2)/1.12;
  const fitHeight=Math.max(80,safeBottom-safeTop)/1.12;
  const offset=(safeTop+safeBottom-height)/2;
- return {offset,canvasMargin:Math.ceil(Math.abs(offset)),fitWidth,fitHeight,diameter:Math.min(fitWidth,fitHeight)};
+ // Reserve the travel of the sequence, context bar and phone inspector once.
+ // This lets the drawing buffer slide with the orbit centre at its native DPR.
+ const reserve=width<=680?Math.min(168,height*.23):Math.min(112,height*.25);
+ const canvasMargin=Math.ceil(Math.max(reserve,Math.abs(offset)));
+ return {offset,canvasMargin,fitWidth,fitHeight,diameter:Math.min(fitWidth,fitHeight)};
 }
 export function fitRadius(radius,canvasWidth,canvasHeight,diameter) {
  return radius*Math.min(canvasWidth,canvasHeight)/Math.max(1,diameter);

@@ -13,6 +13,12 @@ for(const [width,height,left,top,bottom] of [[320,568,0,144,344],[390,844,0,162,
 }
 const malformed=stageFrame({width:320,height:240,top:190,bottom:100});
 assert(Number.isFinite(malformed.offset)&&malformed.diameter>0);
+// Opening Sequence and isolating a residue change the fit, while the drawing
+// buffer stays the same size throughout an interrupted or completed movement.
+for(const [width,height,top,bottoms] of [[1200,820,160,[726,566,520]],[390,844,160,[550,600,430]]]){
+ const margins=bottoms.map(bottom=>stageFrame({width,height,top,bottom}).canvasMargin);
+ assert.equal(new Set(margins).size,1);
+}
 // A sequence panel can move the rotation centre up, and a tall title can move
 // it down. Zoomed bonds must still have a drawable pixel at either screen edge.
 for(const [top,bottom] of [[125,625],[300,893],[70.5,730]]){

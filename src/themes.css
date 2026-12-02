@@ -103,5 +103,5 @@ html,body{background:var(--base);color:var(--text)}
  .browse-toggle .icon-button{background:var(--surface);border-color:var(--line)}
 }
 
-:root{transition:--base .75s ease,--text .75s ease,--secondary .75s ease,--muted .75s ease,--quiet .75s ease,--accent .75s ease,--surface .75s ease,--surface-raised .75s ease,--panel .75s ease,--panel-top .75s ease,--line .75s ease,--hover .75s ease,--wash .75s ease,--active .75s ease,--glow .75s ease,--glow-outer .75s ease,--glow-low .75s ease,--shadow .75s ease,--edge .75s ease}
+:root[data-theme-motion]{transition:--base .75s ease,--text .75s ease,--secondary .75s ease,--muted .75s ease,--quiet .75s ease,--accent .75s ease,--surface .75s ease,--surface-raised .75s ease,--panel .75s ease,--panel-top .75s ease,--line .75s ease,--hover .75s ease,--wash .75s ease,--active .75s ease,--glow .75s ease,--glow-outer .75s ease,--glow-low .75s ease,--shadow .75s ease,--edge .75s ease}
 .world{transition:none}
