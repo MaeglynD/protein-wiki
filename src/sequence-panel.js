@@ -73,6 +73,7 @@ export class SequencePanel {
     this.sheet = get('.sequence-sheet');
     this.select = get('select');
     this.list = get('.sequence-list');
+    this.list.style.setProperty('--sequence-row-height', rowHeight + 'px');
     this.rows = get('.sequence-rows');
     this.track = get('.sequence-map');
     this.map = this.track.querySelector('input');
@@ -97,7 +98,7 @@ export class SequencePanel {
     this.map.onkeydown = event => {
       if (event.key !== 'PageUp' && event.key !== 'PageDown') return;
       event.preventDefault();
-      this.scrollOverview(this.list.scrollTop + (event.key === 'PageDown' ? 1 : -1) * this.list.clientHeight);
+      this.scrollOverview(this.scrollOffset + (event.key === 'PageDown' ? 1 : -1) * this.list.clientHeight);
     };
     this.track.onpointerdown = event => this.grabOverview(event);
     this.track.onpointermove = event => this.moveOverview(event);
@@ -299,12 +300,20 @@ export class SequencePanel {
     }));
   }
 
+  get scrollOffset() {
+    // At fractional display scales a 29px row can scroll to 28.67px.
+    // Correct subpixel drift at row boundaries without snapping a drag.
+    const scroll = this.list.scrollTop;
+    const boundary = Math.round(scroll / rowHeight) * rowHeight;
+    return Math.abs(scroll - boundary) < .5 ? boundary : scroll;
+  }
+
   layout() {
     const oldColumns = this.columns;
     const groupWidth = this.list.clientWidth <= 440 ? 147 : 180;
     const columns = Math.max(10, Math.floor((this.list.clientWidth - 44) / groupWidth) * 10);
     if (columns !== oldColumns) {
-      const first = Math.floor(this.list.scrollTop / rowHeight) * oldColumns;
+      const first = Math.floor(this.scrollOffset / rowHeight) * oldColumns;
       this.columns = columns;
       this.rows.style.setProperty('--groups', columns / 10);
       this.list.scrollTop = Math.floor(first / columns) * rowHeight;
@@ -320,7 +329,7 @@ export class SequencePanel {
     const height = this.list.clientHeight;
     if (!height) return;
     const maxScroll = Math.max(0, total * rowHeight - height);
-    const scroll = clamp(this.list.scrollTop, 0, maxScroll);
+    const scroll = clamp(this.scrollOffset, 0, maxScroll);
     const first = Math.floor(scroll / rowHeight);
     const visible = Math.ceil(height / rowHeight);
     const start = Math.max(0, first - 1), end = Math.min(total, first + visible + 1);
@@ -378,7 +387,7 @@ export class SequencePanel {
 
   scrollOverview(scroll) {
     this.list.scrollTop = scroll;
-    this.cursor = Math.floor(this.list.scrollTop / rowHeight) * this.columns;
+    this.cursor = Math.floor(this.scrollOffset / rowHeight) * this.columns;
     this.renderRows();
     this.markCells();
   }
@@ -534,7 +543,7 @@ export class SequencePanel {
 
   keepCursorInView() {
     const row = Math.floor(this.cursor / this.columns);
-    const first = Math.floor(this.list.scrollTop / rowHeight);
+    const first = Math.floor(this.scrollOffset / rowHeight);
     if (row < first || row >= first + this.list.clientHeight / rowHeight) {
       this.cursor = first * this.columns;
       this.markCells();
@@ -543,8 +552,9 @@ export class SequencePanel {
 
   scrollToCursor() {
     const y = Math.floor(this.cursor / this.columns) * rowHeight;
-    if (y < this.list.scrollTop) this.list.scrollTop = y;
-    else if (y + rowHeight > this.list.scrollTop + this.list.clientHeight) this.list.scrollTop = y + rowHeight - this.list.clientHeight;
+    const scroll = this.scrollOffset;
+    if (y < scroll) this.list.scrollTop = y;
+    else if (y + rowHeight > scroll + this.list.clientHeight) this.list.scrollTop = y + rowHeight - this.list.clientHeight;
     this.renderRows();
   }
 

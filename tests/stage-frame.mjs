@@ -19,7 +19,7 @@ const malformed=stageFrame({width:320,height:240,top:190,bottom:100});
 assert(Number.isFinite(malformed.offset)&&malformed.diameter>0);
 // Opening Sequence and isolating a residue change the fit, while the drawing
 // buffer stays the same size throughout an interrupted or completed movement.
-for(const [width,height,top,bottoms] of [[1200,820,160,[726,566,520]],[390,844,160,[550,600,430]]]){
+for(const [width,height,top,bottoms] of [[1200,820,160,[726,508,462]],[1280,720,145,[622,434,388]],[390,844,160,[550,542,430]]]){
  const margins=bottoms.map(bottom=>stageFrame({width,height,top,bottom}).canvasMargin);
  assert.equal(new Set(margins).size,1);
 }

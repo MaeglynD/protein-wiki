@@ -150,12 +150,15 @@
   .sequence-range {background: Highlight; forced-color-adjust: none}
 }
 .sequence-list {
-  max-height: 87px; overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable;
+  --visible-rows: 5;
+  max-height: calc(var(--visible-rows) * var(--sequence-row-height));
+  padding-inline-end: clamp(8px, 1vw, 12px);
+  overflow-y: auto; overflow-x: hidden; scrollbar-gutter: stable;
   overscroll-behavior: contain; scroll-behavior: auto; border-radius: 4px; user-select: none;
 }
 .sequence-rows {position: relative}
 .sequence-row {
-  position: absolute; left: 0; right: 0; height: 29px;
+  position: absolute; left: 0; right: 0; height: var(--sequence-row-height);
   display: grid; grid-template-columns: 32px repeat(var(--groups,1),minmax(0,1fr)); gap: 9px; align-items: center;
 }
 .sequence-tick {color: var(--quiet); font-size: 10px; text-align: right; padding-right: 3px}
@@ -221,12 +224,18 @@
   .control-dock .icon-button,.representations button,#sequence-toggle {min-width: 36px; width: 36px; padding-inline: 2px}
   .control-dock .divider {margin-inline: 0}
 }
+@media (max-height: 749px) {
+  .sequence-list {--visible-rows: 4}
+}
 @media (max-height: 670px) {
   #sequence-panel {--sequence-gap: 9px}
   .sequence-map {margin-bottom: 1px; height: 24px}
 }
+@media (max-height: 620px) {
+  .sequence-list {--visible-rows: 3}
+}
 @media (max-height: 450px) {
   #sequence-panel {--sequence-gap: 5px}
   .sequence-description {font-size: 10px}
-  .sequence-list {max-height: 58px}
+  .sequence-list {--visible-rows: 2}
 }
