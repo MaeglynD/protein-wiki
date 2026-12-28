@@ -6,7 +6,7 @@ import {icon} from './icons.js';
 import {SequencePanel} from './sequence-panel.js';
 import {loadThumbnail} from './thumbnails.js';
 import {Layers,appear,tooltips,trackFocusInput} from './ui.js';
-import {searchStructures,fetchEntries,coordinates,localMatches,forgetCoordinates} from './search.js';
+import {searchStructures,mergeSearchPage,fetchEntries,coordinates,localMatches,forgetCoordinates} from './search.js';
 const $=(s,r=document)=>r.querySelector(s), $$=(s,r=document)=>[...r.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const number=n=>new Intl.NumberFormat().format(n);
@@ -81,9 +81,28 @@ $('#search').addEventListener('focus',()=>{
 function toast(text){clearTimeout(toastTimer);$('.toast').textContent=text;$('.toast').classList.add('visible');toastTimer=setTimeout(()=>$('.toast').classList.remove('visible'),3500);}
 function card(m){return `<button class="molecule${m.id===state.item.id?' selected':''}" data-id="${esc(m.id)}" aria-label="View ${esc(m.name)} — ${esc(m.id)}" aria-pressed="${m.id===state.item.id}"><div class="thumbnail"><img alt="" loading="lazy" decoding="async"><span class="thumb-fallback">${icon('atom')}</span><span class="selected-dot"></span></div><div class="card-label"><b>${esc(m.name)}</b><span>${esc(m.id)}${m.organism?`<i>·</i>${esc(m.organism)}`:''}</span></div></button>`;}
 function renderResults(){const r=$('#results'),existing=new Map($$('.molecule',r).map(el=>[el.dataset.id,el])),ids=new Set(state.results.map(m=>m.id));for(const el of existing.values())if(!ids.has(el.dataset.id))el.remove();state.results.forEach((m,i)=>{let el=existing.get(m.id);if(!el){const template=document.createElement('template');template.innerHTML=card(m);el=template.content.firstElementChild;loadThumbnail(el.querySelector('img'),m);}if(r.children[i]!==el)r.insertBefore(el,r.children[i]||null);});updateSelected();renderSearchState();}
-function renderSearchState(){const n=state.total;$('#result-count').textContent=state.searching&&state.total===null?'Searching the PDB…':n===null?'Protein Data Bank':`${number(n)} ${state.query?'PDB matches':n===1?'structure':'structures'}`;$('.search').classList.toggle('busy',state.searching);$('#clear-search').hidden=!state.query;$('.search kbd').hidden=!!state.query;const count=['kind','organism','method'].filter(k=>state[k]).length;$('#filter-count').hidden=!count;$('#filter-count').textContent=count;$('#search-hint').textContent=state.hint;$('#search-hint').hidden=!state.hint;const tail=$('#results-tail');observer?.disconnect();if(state.searchError){tail.innerHTML=`<div class="empty-state">${icon('info')}<b>Search is unavailable</b><p>Your current structure is still usable.</p><button id="retry-search">Try again</button></div>`;}else if(state.searching){tail.innerHTML=state.results.length?'<div class="fetching"><span class="spinner"></span>Loading structures</div>':`<div class="skeleton-grid">${Array.from({length:6},()=>'<div class="skeleton"><i></i><span></span></div>').join('')}</div>`;}else if(!state.results.length){tail.innerHTML=`<div class="empty-state">${icon('search')}<b>No structures found</b><p>Try a protein name, a PDB ID, or fewer filters.</p><button id="reset-search">Clear search & filters</button></div>`;}else if(state.hasMore){tail.innerHTML='<button id="load-more">Load more structures</button><div id="sentinel"></div>';observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)&&!state.searching)runSearch(true);},{root:$('.results-scroll'),rootMargin:'200px'});observer.observe($('#sentinel'));}else tail.innerHTML='<div class="end-results">End of results</div>';}
+function renderSearchState(){const n=state.total;$('#result-count').textContent=state.searching&&state.total===null?'Searching the PDB…':n===null?'Protein Data Bank':`${number(n)} ${state.query?(n===1?'PDB match':'PDB matches'):n===1?'structure':'structures'}`;$('.search').classList.toggle('busy',state.searching);$('#clear-search').hidden=!state.query;$('.search kbd').hidden=!!state.query;const count=['kind','organism','method'].filter(k=>state[k]).length;$('#filter-count').hidden=!count;$('#filter-count').textContent=count;$('#search-hint').textContent=state.hint;$('#search-hint').hidden=!state.hint;const tail=$('#results-tail');observer?.disconnect();if(state.searchError){tail.innerHTML=`<div class="empty-state">${icon('info')}<b>Search is unavailable</b><p>Your current structure is still usable.</p><button id="retry-search">Try again</button></div>`;}else if(state.searching){tail.innerHTML=state.results.length?'<div class="fetching"><span class="spinner"></span>Loading structures</div>':`<div class="skeleton-grid">${Array.from({length:6},()=>'<div class="skeleton"><i></i><span></span></div>').join('')}</div>`;}else if(!state.results.length){tail.innerHTML=`<div class="empty-state">${icon('search')}<b>No structures found</b><p>Try a protein name, a PDB ID, or fewer filters.</p><button id="reset-search">Clear search & filters</button></div>`;}else if(state.hasMore){tail.innerHTML='<button id="load-more">Load more structures</button><div id="sentinel"></div>';observer=new IntersectionObserver(entries=>{if(entries.some(e=>e.isIntersecting)&&!state.searching)runSearch(true);},{root:$('.results-scroll'),rootMargin:'200px'});observer.observe($('#sentinel'));}else tail.innerHTML='<div class="end-results">End of results</div>';}
 function updateSelected(){$$('.molecule').forEach(b=>{const selected=b.dataset.id===state.item.id;b.classList.toggle('selected',selected);b.setAttribute('aria-pressed',selected);});}
-async function runSearch(more=false){if(more&&(!state.hasMore||state.searching))return;searchAbort?.abort();searchAbort=new AbortController();const signal=searchAbort.signal,generation=++searchGeneration;if(!more){state.offset=0;state.broad=false;state.results=localMatches(state);state.total=null;state.hasMore=true;state.hint='';$('.results-scroll').scrollTo({top:0,left:0});}state.searching=true;state.searchError='';const featured=!state.query.trim()&&!state.kind&&!state.organism&&!state.method&&state.sort==='relevance'&&!more;if(!more)renderResults();else renderSearchState();try{const data=await searchStructures({...state,signal});if(signal.aborted||generation!==searchGeneration)return;const seen=new Set(state.results.map(m=>m.id));if(!featured)state.results.push(...data.items.filter(m=>!seen.has(m.id)));state.total=data.total;state.offset=featured?0:data.next;state.broad=data.nextBroad;state.hasMore=data.hasMore;state.hint=data.hint;state.searching=false;renderResults(more);}catch(e){if(signal.aborted)return;console.error(e);state.searching=false;state.searchError=e.message;renderSearchState();}}
+async function runSearch(more=false){
+ if(more&&(!state.hasMore||state.searching))return;
+ searchAbort?.abort();searchAbort=new AbortController();
+ const signal=searchAbort.signal,generation=++searchGeneration;
+ if(!more){
+  state.offset=0;state.broad=false;state.results=localMatches(state);state.total=null;state.hasMore=true;state.hint='';
+  $('.results-scroll').scrollTo({top:0,left:0});
+ }
+ state.searching=true;state.searchError='';
+ const featured=!state.query.trim()&&!state.kind&&!state.organism&&!state.method&&state.sort==='relevance'&&!more;
+ if(!more)renderResults();else renderSearchState();
+ try{
+  const data=await searchStructures({...state,signal});
+  if(signal.aborted||generation!==searchGeneration)return;
+  if(featured)state.total=data.total;
+  else Object.assign(state,mergeSearchPage(state,data));
+  state.offset=featured?0:data.next;state.broad=data.nextBroad;state.hasMore=data.hasMore;
+  state.searching=false;renderResults(more);
+ }catch(e){if(signal.aborted)return;console.error(e);state.searching=false;state.searchError=e.message;renderSearchState();}
+}
 function queueSearch(){searchGeneration++;clearTimeout(searchTimer);searchAbort?.abort();observer?.disconnect();state.results=localMatches(state);state.searching=true;state.searchError='';state.hint='';state.total=null;renderResults();searchTimer=setTimeout(()=>runSearch(),220);}
 function setProgress(text,phase=0){$('#load-status').textContent=text;$$('.progress-track i').forEach((e,i)=>{e.classList.toggle('done',i<phase);e.classList.toggle('current',i===phase);});}
 function updateControls(){
@@ -103,7 +122,7 @@ function renderLabel(){
  const m=state.item,label=$('.structure-label'),button=$('#structure-details');
  const update=()=>{
    const info=metadata[m.id]||m;
-   document.title=`Protein.wiki · ${m.name.length>58?m.id:m.name}`;
+   document.title=`${m.name || m.id} · protein.wiki`;
    $('#structure-id').textContent=m.id;
    $('#structure-name').textContent=m.name;
    $('#structure-meta').textContent=[info.organism,info.resolution?info.resolution+' Å':null,info.method?methodName(info.method):null].filter(Boolean).join(' · ')||'Biological assembly 1';

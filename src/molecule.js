@@ -35,7 +35,14 @@ export class MolecularStage {
       camera:{mode:'orthographic',manualReset:true,helper:{axes:{name:'off',params:{}}}},
       cameraFog:{name:'off',params:{}},
       ...sceneStyle(),
-      trackball:{animate:{name:'off',params:{}},rotateSpeed:1.35,zoomSpeed:2.1,staticMoving:false,dynamicDampingFactor:.22},
+      trackball:{
+        animate:{name:'off',params:{}},rotateSpeed:1.35,zoomSpeed:2.1,staticMoving:false,dynamicDampingFactor:.22,
+        // The buffered canvas can be many times taller than the usable
+        // stage on a phone. Let the camera reach the whole-structure fit.
+        autoAdjustMinMaxDistance:{name:'on',params:{
+          ...this.plugin.canvas3d.props.trackball.autoAdjustMinMaxDistance.params,maxDistanceFactor:40
+        }}
+      },
       helper:{axes:{name:'off',params:{}}}
     });
     // R and F belong to the app: do not also pan the molecular camera.

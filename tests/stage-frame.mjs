@@ -4,6 +4,10 @@ import {catalog} from '../src/catalog.js';
 import {existsSync} from 'node:fs';
 for(const [width,height,left,top,bottom] of [[320,568,0,144,344],[390,844,0,162,546],[430,932,0,162,634],[844,390,206,90,300],[1440,900,344,158,800]]){
  const frame=stageFrame({width,height,left,top,bottom});
+ const usableWidth=width-left-48,usableHeight=bottom-top;
+ assert.equal(frame.fitWidth,usableWidth*.70,'whole structure leaves horizontal breathing room');
+ assert.equal(frame.fitHeight,usableHeight*.70,'whole structure leaves vertical breathing room');
+ assert.equal(frame.diameter,Math.min(usableWidth,usableHeight)/1.12,'focused views keep the closer fit');
  const center=height/2+frame.offset;
  assert(center-frame.diameter/2>=top,'molecule clears title');
  assert(center+frame.diameter/2<=bottom,'molecule clears dock');

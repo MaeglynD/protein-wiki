@@ -11,19 +11,44 @@ export function normalizeQuery(input){let q=input.trim().replace(/^https?:\/\/(?
 const suggestionCache=new Map();
 const idQuery=q=>/^(?:[0-9][a-z0-9]{3}|pdb_[a-z0-9]{8})$/i.test(q);
 async function completions(query,signal){
- const q=normalizeQuery(query).query;if(!q||idQuery(q)||q.includes('"'))return [];const token=q.split(/\s+/).at(-1);if(token.length<3)return [];const key=token.toLowerCase();if(suggestionCache.has(key))return suggestionCache.get(key);
- try{const body={type:'basic',suggest:{text:token,size:40,attributes:['rcsb_polymer_entity.pdbx_description','struct.title']},highlight:{pre_tag:'',post_tag:''},results_content_type:['experimental']};const r=await fetch('https://search.rcsb.org/rcsbsearch/v2/suggest?json='+encodeURIComponent(JSON.stringify(body)),{signal:signal?AbortSignal.any([signal,AbortSignal.timeout(5000)]):AbortSignal.timeout(5000)});if(!r.ok)return [];const data=r.status===204?{}:await r.json();const names=[...new Set((data.suggestions?.['rcsb_polymer_entity.pdbx_description']||[]).map(v=>v.text.toLowerCase()))].slice(0,40);suggestionCache.set(key,names);if(suggestionCache.size>60)suggestionCache.delete(suggestionCache.keys().next().value);return names;}catch(e){if(signal?.aborted)throw e;return [];}
+ const q=normalizeQuery(query).query;if(!q||idQuery(q)||q.includes('"'))return {};
+ const token=q.split(/\s+/).at(-1);if(token.length<3)return {};
+ const key=token.toLowerCase();if(suggestionCache.has(key))return suggestionCache.get(key);
+ try{
+  const body={type:'basic',suggest:{text:token,size:40,attributes:['rcsb_polymer_entity.pdbx_description','struct.title']},highlight:{pre_tag:'',post_tag:''},results_content_type:['experimental']};
+  const r=await fetch('https://search.rcsb.org/rcsbsearch/v2/suggest?json='+encodeURIComponent(JSON.stringify(body)),{signal:signal?AbortSignal.any([signal,AbortSignal.timeout(5000)]):AbortSignal.timeout(5000)});
+  if(!r.ok)return {};
+  const data=r.status===204?{}:await r.json(),suggestions=data.suggestions||{};
+  const names=[...new Set((suggestions['rcsb_polymer_entity.pdbx_description']||[]).map(v=>v.text.toLowerCase()))].slice(0,40);
+  // Full-text wildcards can miss hyphenated prefixes. Complete only the
+  // word being typed, e.g. "RLY-2608-bound" supplies "RLY-2608".
+  const titleTerms=new Set();
+  if(key.includes('-'))for(const {text} of suggestions['struct.title']||[]){
+   for(const word of text.toLowerCase().match(/[\p{L}\p{N}-]+/gu)||[]){
+    if(!word.startsWith(key))continue;
+    const suffix=word.slice(key.length).split('-')[0];
+    if(suffix)titleTerms.add(key+suffix);
+   }
+  }
+  const result={names,titleTerms:[...titleTerms].slice(0,40)};
+  suggestionCache.set(key,result);if(suggestionCache.size>60)suggestionCache.delete(suggestionCache.keys().next().value);
+  return result;
+ }catch(e){if(signal?.aborted)throw e;return {};}
 }
 export function localMatches(options){
  if(options.kind||options.organism||options.method||options.sort!=='relevance')return [];
  const q=normalizeQuery(options.query||'').query.toLowerCase();if(!q)return [...catalog];const tokens=q.match(/[\p{L}\p{N}-]+/gu)||[];if(!tokens.length)return [];
  const pool=new Map([...entryCache.values(),...catalog].map(m=>[m.id,m]));return [...pool.values()].map(m=>{const name=m.name.toLowerCase(),words=(name+' '+m.id+' '+(m.tags||[]).join(' ')).toLowerCase().split(/[^\p{L}\p{N}-]+/u);const match=tokens.every(t=>words.some(w=>w.startsWith(t)));return {m,score:!match?0:name===q||m.id.toLowerCase()===q?100:name.startsWith(q)?50:tokens.every(t=>name.split(/\s+/).some(w=>w.startsWith(t)))?30:10};}).filter(v=>v.score).sort((a,b)=>b.score-a.score).slice(0,12).map(v=>v.m);
 }
-export function buildQuery({query='',kind='',organism='',method='',sort='relevance',offset=0,names=[]},broad=false){
+export function buildQuery({query='',kind='',organism='',method='',sort='relevance',offset=0,names=[],titleTerms=[]},broad=false){
  const q=normalizeQuery(query).query,nodes=[];
  if(q){if(idQuery(q))nodes.push(text('rcsb_id','exact_match',q.toUpperCase()));else{
  const tokens=(q.match(/"[^"]+"|[\p{L}\p{N}_-]+/gu)||[]).slice(0,12),clean=tokens.map(t=>t.replace(/^"|"$/g,''));
- const named=group('and',clean.map((t,i)=>group('or',[...fields.map(f=>text(f,'contains_phrase',t)),...(i===clean.length-1?names.map(n=>text('rcsb_polymer_entity.pdbx_description','contains_phrase',n)):[])])));
+ const completions=[
+  ...names.map(n=>text('rcsb_polymer_entity.pdbx_description','contains_phrase',n)),
+  ...titleTerms.map(t=>text('struct.title','contains_phrase',t))
+ ];
+ const named=group('and',clean.map((t,i)=>group('or',[...fields.map(f=>text(f,'contains_phrase',t)),...(i===clean.length-1?completions:[])])));
  const prefix=tokens.map(t=>t.startsWith('"')?t:t.length>=3?t+'*':t).join(' + ');if(tokens.length)nodes.push(broad?{type:'terminal',service:'full_text',parameters:{value:prefix}}:named);
  }}
  if(kind)nodes.push(text('rcsb_entry_info.polymer_entity_count_'+kind,'greater',0));if(organism)nodes.push(text('rcsb_entity_source_organism.taxonomy_lineage.id','exact_match',organism));if(method)nodes.push(text('exptl.method','exact_match',method));
@@ -37,11 +62,24 @@ export async function fetchEntries(ids,signal){const missing=ids.filter(id=>!ent
 export async function searchStructures(options){
  const {signal}=options,key=JSON.stringify(['query','kind','organism','method','sort','offset','broad'].map(k=>options[k]||''));if(pageCache.has(key))return pageCache.get(key);
  const normalized=normalizeQuery(options.query||'');if(normalized.query&&!/[\p{L}\p{N}]/u.test(normalized.query))return {items:[],total:0,next:0,hasMore:false,hint:''};
- const names=await completions(options.query||'',signal);options={...options,names};let broad=!!options.broad,raw=await request(SEARCH,buildQuery(options,broad),signal);
+ let broad=!!options.broad;
+ if(!broad)options={...options,...await completions(options.query||'',signal)};
+ let raw=await request(SEARCH,buildQuery(options,broad),signal);
  if(!raw.total_count&&normalized.query&&!idQuery(normalized.query)&&!broad){raw=await request(SEARCH,buildQuery({...options,offset:0},true),signal);broad=true;}
  const hits=raw.result_set||[],items=await fetchEntries(hits.map(h=>h.identifier),signal),next=(options.offset||0)+hits.length,total=raw.total_count||0,more=next<total;
  const expand=!broad&&!!normalized.query&&!idQuery(normalized.query)&&!more&&total>0;
- const result={items,total,next:expand?0:next,nextBroad:broad||expand,hasMore:more||expand,hint:broad?'Broader matches across PDB annotations':normalized.alias?'Searching for “'+normalized.query+'”':''};
+ const result={items,total,broad,next:expand?0:next,nextBroad:broad||expand,hasMore:more||expand,hint:normalized.alias?'Searching for “'+normalized.query+'”':''};
  if(!signal?.aborted){pageCache.set(key,result);while(pageCache.size>40)pageCache.delete(pageCache.keys().next().value);}return result;
+}
+export function mergeSearchPage({results,query,hint},page){
+ const byId=new Map(results.map(item=>[item.id,item]));
+ for(const item of page.items)if(!byId.has(item.id))byId.set(item.id,item);
+ // Each search reports its own total. Once all pages are in, the unique
+ // cards include local hits and both archive searches without overlap.
+ const total=!query?page.total:page.hasMore?Math.max(page.total,byId.size):byId.size;
+ const added=byId.size>results.length;
+ if(!page.broad)hint=page.hint;
+ else if(added)hint='Includes broader matches from PDB annotations';
+ return {results:[...byId.values()],total,hint};
 }
 export {coordinates,forgetCoordinates} from './coordinates.js';

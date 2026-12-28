@@ -45,6 +45,8 @@
   width: min(780px, calc(100% - 70px));
   padding: 0 6px;
 }
+/* Keep the panel measurable for camera fitting until the new structure appears. */
+.world.loading:not(.load-error) #sequence-panel {visibility: hidden}
 .sequence-sheet {position: relative; isolation: isolate; flex: none; padding-bottom: var(--sequence-gap)}
 .sequence-sheet::before {
   content: ''; position: absolute; z-index: -1; inset: -15px -18px calc(var(--sequence-gap) - 8px); pointer-events: none;

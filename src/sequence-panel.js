@@ -167,7 +167,7 @@ export class SequencePanel {
       this.track.removeAttribute('data-scrollable');
       this.panel.querySelector('.sequence-description').textContent = '';
       this.announcement.textContent = '';
-      this.countLabel.textContent = chains == null ? 'Loading sequence…' : emptyMessage;
+      this.countLabel.textContent = chains == null ? '' : emptyMessage;
       this.refresh();
     }
     this.setEnabled(this.enabled);
